@@ -1,0 +1,73 @@
+"""Application configuration loaded from environment variables and `.env`."""
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Central typed configuration for Debug Mate."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    # Application
+    app_name: str = "Debug Mate"
+    app_version: str = "0.1.0"
+    app_env: Literal["development", "staging", "production"] = "development"
+    debug: bool = True
+    log_level: str = "INFO"
+    host: str = "0.0.0.0"
+    port: int = 8000
+    cors_origins: str = "http://localhost:8000,http://127.0.0.1:8000"
+
+    # Security & limits
+    jwt_secret_key: str = "change-me-in-production"
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 60
+    max_code_size_bytes: int = 524_288
+    max_files_per_request: int = 20
+
+    # LLM providers (never hardcode secrets)
+    google_api_key: str = Field(default="")
+    openai_api_key: str = Field(default="")
+    groq_api_key: str = Field(default="")
+    default_primary_llm: Literal["gemini", "openai", "groq"] = "gemini"
+    llm_request_timeout_seconds: int = 45
+    llm_max_retries: int = 2
+
+    # LangSmith
+    langsmith_tracing: bool = False
+    langsmith_endpoint: str = "https://api.smith.langchain.com"
+    langsmith_api_key: str = Field(default="")
+    langsmith_project: str = "debug-mate"
+    redact_source_in_traces: bool = True
+
+    # Database & RAG
+    database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/debug_mate"
+    vector_store_backend: Literal["chroma", "pgvector"] = "chroma"
+    chroma_persist_dir: str = "./chroma_db"
+    embedding_model_name: str = "sentence-transformers/all-MiniLM-L6-v2"
+
+    # MLOps
+    mlflow_tracking_uri: str = "./mlruns"
+    mlflow_experiment_name: str = "debug-mate-finding-classifier"
+    mlflow_model_name: str = "finding-classifier"
+    mlflow_model_version: str = "1"
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        """Parse comma-separated CORS origins into a clean list."""
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return cached application settings instance."""
+    return Settings()

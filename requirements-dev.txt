@@ -1,0 +1,10 @@
+# =============================================================================
+# Debug Mate - Development & Testing Requirements
+# =============================================================================
+-r backend/requirements.txt
+
+pytest>=8.3.0
+pytest-asyncio>=0.24.0
+pytest-cov>=5.0.0
+pre-commit>=4.0.0
+mypy>=1.13.0
