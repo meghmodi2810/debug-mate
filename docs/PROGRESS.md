@@ -6,7 +6,7 @@
 - [x] Create `.venv` virtual environment (Python 3.13)
 - [x] Scaffold directory structure (`backend/`, `frontend/`, `data/`, `experiments/`, `deployment/`, `docs/`)
 - [x] Define `backend/requirements.txt`, `requirements.txt`, `requirements-dev.txt`, `.gitignore`
-- [~] Install dependencies in `.venv` (Phase 1 core + test/lint installed: `fastapi`, `uvicorn`, `pydantic`, `pydantic-settings`, `python-dotenv`, `structlog`, `httpx`, `pytest`, `pytest-asyncio`, `ruff`; remaining Phase 2–7 packages in `requirements-dev.txt` pending)
+- [~] Install dependencies in `.venv` (Phase 1 & Phase 2 core/static-analysis/test/lint installed: `fastapi`, `uvicorn`, `pydantic`, `pydantic-settings`, `python-dotenv`, `python-multipart`, `structlog`, `httpx`, `pytest`, `pytest-asyncio`, `ruff`, `pylint`, `bandit`, `radon`, `pyright`, `mypy`; remaining Phase 3–7 packages in `requirements-dev.txt` pending)
 - [x] Create `.env.example`, `README.md`, and `docs/PROGRESS.md`
 - [x] Implement core configuration (`backend/app/core/config.py`) and structured logging (`backend/app/core/logging.py`)
 - [x] Implement Pydantic health/metrics base schemas (`backend/app/schemas/health.py`)
@@ -14,12 +14,12 @@
 - [x] Add unit/API test for health endpoint (`backend/tests/test_health.py`) and verify via `.venv` pytest
 
 ## Phase 2: Code Submission, Parsing & Static Analysis (Days 3–5)
-- [ ] Input validation & security checks (file type, size, path traversal, SSRF guard)
-- [ ] Python AST code parser (`backend/app/analysis/code_parser.py`)
-- [ ] Integrate Ruff, Pylint, Bandit, Radon (+ optional Pyright/Semgrep) (`backend/app/analysis/static_analysis.py`)
-- [ ] Normalize tool outputs into unified finding schema
-- [ ] Implement `POST /api/v1/analyze/code` & `POST /api/v1/analyze/file` stubs/endpoints
-- [ ] Unit tests on clean, buggy, vulnerable, and inefficient sample Python files
+- [x] Input validation & security checks (file type, size, path traversal, SSRF guard)
+- [x] Python AST code parser (`backend/app/analysis/code_parser.py`)
+- [x] Integrate Ruff, Pylint, Bandit, Radon (+ optional Pyright/Semgrep) (`backend/app/analysis/static_analysis.py`)
+- [x] Normalize tool outputs into unified finding schema (`backend/app/schemas/analysis.py`)
+- [x] Implement `POST /api/v1/analyze/code` & `POST /api/v1/analyze/file` endpoints (`backend/app/api/routes/analyze.py`, `backend/app/services/analysis_service.py`)
+- [x] Unit & API tests on clean, buggy, vulnerable, and inefficient sample Python files (`data/sample_code/`, `backend/tests/`)
 
 ## Phase 3: LLM Integrations & RAG Foundation (Days 6–7)
 - [ ] Build replaceable multi-provider LLM abstraction (`backend/app/llm/providers.py`)
