@@ -6,7 +6,7 @@
 - [x] Create `.venv` virtual environment (Python 3.13)
 - [x] Scaffold directory structure (`backend/`, `frontend/`, `data/`, `experiments/`, `deployment/`, `docs/`)
 - [x] Define `backend/requirements.txt`, `requirements.txt`, `requirements-dev.txt`, `.gitignore`
-- [~] Install dependencies in `.venv` (Phase 1 & Phase 2 core/static-analysis/test/lint installed: `fastapi`, `uvicorn`, `pydantic`, `pydantic-settings`, `python-dotenv`, `python-multipart`, `structlog`, `httpx`, `pytest`, `pytest-asyncio`, `ruff`, `pylint`, `bandit`, `radon`, `pyright`, `mypy`; remaining Phase 3–7 packages in `requirements-dev.txt` pending)
+- [~] Install dependencies in `.venv` (Phase 1–3 packages installed: FastAPI, Uvicorn, Pydantic, Ruff, Pylint, Bandit, Radon, Pyright, Mypy, LangChain, LangGraph, LangSmith, Gemini/OpenAI/Groq providers, CPU PyTorch, Sentence-Transformers, ChromaDB, BeautifulSoup4, PyPDF; remaining Phase 6–7 database/ML/report packages pending)
 - [x] Create `.env.example`, `README.md`, and `docs/PROGRESS.md`
 - [x] Implement core configuration (`backend/app/core/config.py`) and structured logging (`backend/app/core/logging.py`)
 - [x] Implement Pydantic health/metrics base schemas (`backend/app/schemas/health.py`)
@@ -22,12 +22,12 @@
 - [x] Unit & API tests on clean, buggy, vulnerable, and inefficient sample Python files (`data/sample_code/`, `backend/tests/`)
 
 ## Phase 3: LLM Integrations & RAG Foundation (Days 6–7)
-- [ ] Build replaceable multi-provider LLM abstraction (`backend/app/llm/providers.py`)
-- [ ] Implement model router with timeouts, retries, and fallbacks (`backend/app/llm/model_router.py`)
-- [ ] Create prompt templates (`backend/app/llm/prompts.py`)
-- [ ] Implement embeddings & document ingestion (`backend/app/rag/embeddings.py`, `ingestion.py`)
-- [ ] Implement retrieval pipeline with grounded citations (`backend/app/rag/retrieval.py`)
-- [ ] Integration tests for providers and RAG retrieval
+- [x] Build replaceable multi-provider LLM abstraction (`backend/app/llm/providers.py`)
+- [x] Implement model router with timeouts, retries, and fallbacks (`backend/app/llm/model_router.py`)
+- [x] Create prompt templates (`backend/app/llm/prompts.py`)
+- [x] Implement embeddings & document ingestion (`backend/app/rag/embeddings.py`, `ingestion.py`, `data/knowledge_base/`)
+- [x] Implement retrieval pipeline with grounded citations (`backend/app/rag/retrieval.py`)
+- [x] Integration tests for providers and RAG retrieval (`backend/tests/test_llm_router.py`, `backend/tests/test_rag_pipeline.py`)
 
 ## Phase 4: LangGraph Foundation & Code Analyzer Agent (Days 8–10)
 - [ ] Define shared typed `StateGraph` state (`backend/app/graph/state.py`)

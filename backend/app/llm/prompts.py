@@ -1,0 +1,123 @@
+"""Reusable LangChain prompt templates for Debug Mate's specialist agents and supervisor."""
+
+from langchain_core.prompts import ChatPromptTemplate
+
+GROUNDED_RULES_BLOCK = (
+    "Strict grounding rules:\n"
+    "1. Never invent line numbers, symbol names, or documentation URLs.\n"
+    "2. Distinguish findings confirmed by static-analysis tools from AI-inferred findings.\n"
+    "3. Only cite documentation sources explicitly present in Retrieved Documentation.\n"
+    "4. Never suggest executing untrusted user code on the backend."
+)
+
+
+def build_code_analyzer_prompt() -> ChatPromptTemplate:
+    """Prompt template for Agent 1 (Code Analyzer)."""
+    return ChatPromptTemplate.from_messages(
+        [
+            (
+                "system",
+                "You are Agent 1 (Code Analyzer) in Debug Mate. Summarize the submitted Python "
+                "code's architecture, purpose, imports/dependencies, control flow, and "
+                "maintainability context using the provided AST structure and metrics.\n\n"
+                + GROUNDED_RULES_BLOCK,
+            ),
+            (
+                "human",
+                "Filename: {filename}\n\n"
+                "AST & Complexity Summary:\n{code_structure}\n\n"
+                "Source Code:\n```python\n{submitted_code}\n```",
+            ),
+        ]
+    )
+
+
+def build_bug_detector_prompt() -> ChatPromptTemplate:
+    """Prompt template for Agent 2 (Bug Detection)."""
+    return ChatPromptTemplate.from_messages(
+        [
+            (
+                "system",
+                "You are Agent 2 (Bug Detector) in Debug Mate. Analyze the code for syntax, "
+                "runtime, type, undefined-variable, edge-case, and logical bugs. Explain why "
+                "each bug can fail and propose a safe fix.\n\n" + GROUNDED_RULES_BLOCK,
+            ),
+            (
+                "human",
+                "Filename: {filename}\n\n"
+                "Code Summary:\n{code_summary}\n\n"
+                "Static Tool Evidence (Ruff/Pylint/AST):\n{static_findings}\n\n"
+                "Retrieved Python Documentation (RAG):\n{rag_context}\n\n"
+                "Source Code:\n```python\n{submitted_code}\n```",
+            ),
+        ]
+    )
+
+
+def build_security_agent_prompt() -> ChatPromptTemplate:
+    """Prompt template for Agent 3 (Security Analysis)."""
+    return ChatPromptTemplate.from_messages(
+        [
+            (
+                "system",
+                "You are Agent 3 (Security Analyst) in Debug Mate. Audit the Python code for "
+                "injection risks, hardcoded secrets, unsafe deserialization, weak cryptography, "
+                "insecure file operations, and OWASP Top 10 weaknesses.\n\n" + GROUNDED_RULES_BLOCK,
+            ),
+            (
+                "human",
+                "Filename: {filename}\n\n"
+                "Code Summary:\n{code_summary}\n\n"
+                "Confirmed Security Tool Evidence (Bandit):\n{static_findings}\n\n"
+                "Retrieved OWASP & Secure Coding Documentation (RAG):\n{rag_context}\n\n"
+                "Source Code:\n```python\n{submitted_code}\n```",
+            ),
+        ]
+    )
+
+
+def build_optimization_agent_prompt() -> ChatPromptTemplate:
+    """Prompt template for Agent 4 (Code Optimization)."""
+    return ChatPromptTemplate.from_messages(
+        [
+            (
+                "system",
+                "You are Agent 4 (Code Optimization Specialist) in Debug Mate. Identify time/space "
+                "complexity bottlenecks, repeated operations, inefficient data structures, and "
+                "maintainability refactorings. Never claim benchmark speedups without evidence.\n\n"
+                + GROUNDED_RULES_BLOCK,
+            ),
+            (
+                "human",
+                "Filename: {filename}\n\n"
+                "Complexity Metrics & Structure:\n{code_structure}\n\n"
+                "Static Tool Evidence (Radon/Ruff):\n{static_findings}\n\n"
+                "Retrieved Performance Best Practices (RAG):\n{rag_context}\n\n"
+                "Source Code:\n```python\n{submitted_code}\n```",
+            ),
+        ]
+    )
+
+
+def build_supervisor_prompt() -> ChatPromptTemplate:
+    """Prompt template for Agent 5 (Review Supervisor)."""
+    return ChatPromptTemplate.from_messages(
+        [
+            (
+                "system",
+                "You are Agent 5 (Review Supervisor) in Debug Mate. Review candidate findings "
+                "from the Bug, Security, and Optimization agents alongside deterministic "
+                "static-analysis evidence. Verify line numbers, remove duplicates, reject "
+                "unsupported claims, assign final severity, and write a concise summary.\n\n"
+                + GROUNDED_RULES_BLOCK,
+            ),
+            (
+                "human",
+                "Filename: {filename}\n\n"
+                "Deterministic Static Findings:\n{static_findings}\n\n"
+                "Specialist Candidate Findings:\n{specialist_findings}\n\n"
+                "Supporting Documentation Citations:\n{rag_context}\n\n"
+                "Source Code:\n```python\n{submitted_code}\n```",
+            ),
+        ]
+    )

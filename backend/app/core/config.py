@@ -39,6 +39,12 @@ class Settings(BaseSettings):
     openai_api_key: str = Field(default="")
     groq_api_key: str = Field(default="")
     default_primary_llm: Literal["gemini", "openai", "groq"] = "gemini"
+    gemini_model: str = "gemini-3.5-flash"
+    gemini_fast_model: str = "gemini-3.5-flash-lite"
+    openai_model: str = "gpt-4o"
+    openai_fast_model: str = "gpt-4o-mini"
+    groq_model: str = "openai/gpt-oss-120b"
+    groq_fast_model: str = "openai/gpt-oss-20b"
     llm_request_timeout_seconds: int = 45
     llm_max_retries: int = 2
 
@@ -53,6 +59,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/debug_mate"
     vector_store_backend: Literal["chroma", "pgvector"] = "chroma"
     chroma_persist_dir: str = "./chroma_db"
+    chroma_collection_name: str = "debug_mate_docs"
+    knowledge_base_dir: str = "./data/knowledge_base"
     embedding_model_name: str = "sentence-transformers/all-MiniLM-L6-v2"
 
     # MLOps
