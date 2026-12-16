@@ -30,11 +30,11 @@
 - [x] Integration tests for providers and RAG retrieval (`backend/tests/test_llm_router.py`, `backend/tests/test_rag_pipeline.py`)
 
 ## Phase 4: LangGraph Foundation & Code Analyzer Agent (Days 8–10)
-- [ ] Define shared typed `StateGraph` state (`backend/app/graph/state.py`)
-- [ ] Define Pydantic agent input/output contracts (`backend/app/schemas/`)
-- [ ] Implement Agent 1 — Code Analyzer (`backend/app/agents/code_analyzer.py`)
-- [ ] Build graph skeleton (`backend/app/graph/nodes.py`, `workflow.py`)
-- [ ] Verify end-to-end Code Analyzer graph invocation
+- [x] Define shared typed `StateGraph` state (`backend/app/graph/state.py`)
+- [x] Define Pydantic agent input/output contracts (`backend/app/schemas/agents.py`)
+- [x] Implement Agent 1 — Code Analyzer (`backend/app/agents/code_analyzer.py`)
+- [x] Build graph skeleton (`backend/app/graph/nodes.py`, `workflow.py`)
+- [x] Verify end-to-end Code Analyzer graph invocation (`backend/tests/test_phase4_graph.py`)
 
 ## Phase 5: Specialist Agents, Supervisor & LangSmith Tracing (Days 11–14)
 - [ ] Implement Agent 2 — Bug Detection (`backend/app/agents/bug_detector.py`)

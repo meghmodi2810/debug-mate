@@ -52,7 +52,7 @@ def _count_findings(
     return sev_counts, cat_counts
 
 
-def _compute_file_score(findings: list[NormalizedFinding], *, syntax_valid: bool) -> float:
+def compute_file_score(findings: list[NormalizedFinding], *, syntax_valid: bool) -> float:
     score = 100.0
     for finding in findings:
         score -= SEVERITY_PENALTIES[finding.severity]
@@ -105,7 +105,7 @@ async def analyze_python_files(
             has_tool_warnings = True
 
         sev_counts, cat_counts = _count_findings(findings)
-        file_score = _compute_file_score(findings, syntax_valid=code_structure.syntax_valid)
+        file_score = compute_file_score(findings, syntax_valid=code_structure.syntax_valid)
         file_duration_ms = round((time.perf_counter() - file_started) * 1000.0, 2)
 
         file_results.append(
