@@ -1,0 +1,326 @@
+[
+  {
+    "id": "clean_01",
+    "scenario_type": "clean",
+    "filename": "clean_math.py",
+    "code": "\"\"\"Clean math utilities.\"\"\"\n\n\ndef add_numbers(left: int, right: int) -> int:\n    \"\"\"Return the sum of two integers.\"\"\"\n    return left + right\n",
+    "expected_clean": true,
+    "expected_categories": [],
+    "max_allowed_high_critical": 0
+  },
+  {
+    "id": "clean_02",
+    "scenario_type": "clean",
+    "filename": "clean_dataclass.py",
+    "code": "\"\"\"Clean user dataclass.\"\"\"\n\nfrom dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass UserProfile:\n    \"\"\"Immutable user summary.\"\"\"\n\n    user_id: int\n    display_name: str\n",
+    "expected_clean": true,
+    "expected_categories": [],
+    "max_allowed_high_critical": 0
+  },
+  {
+    "id": "clean_03",
+    "scenario_type": "clean",
+    "filename": "clean_set_lookup.py",
+    "code": "\"\"\"Clean membership helper.\"\"\"\n\n\ndef find_shared(left: list[int], right: list[int]) -> list[int]:\n    \"\"\"Return elements from left present in right in linear time.\"\"\"\n    right_set = set(right)\n    return [item for item in left if item in right_set]\n",
+    "expected_clean": true,
+    "expected_categories": [],
+    "max_allowed_high_critical": 0
+  },
+  {
+    "id": "clean_04",
+    "scenario_type": "clean",
+    "filename": "clean_context_mgr.py",
+    "code": "\"\"\"Clean file reader.\"\"\"\n\nfrom pathlib import Path\n\n\ndef read_utf8_text(file_path: Path) -> str:\n    \"\"\"Read UTF-8 text safely.\"\"\"\n    return file_path.read_text(encoding=\"utf-8\")\n",
+    "expected_clean": true,
+    "expected_categories": [],
+    "max_allowed_high_critical": 0
+  },
+  {
+    "id": "clean_05",
+    "scenario_type": "clean",
+    "filename": "clean_guard_clause.py",
+    "code": "\"\"\"Clean discount helper.\"\"\"\n\n\ndef apply_rate(amount: float, rate: float) -> float:\n    \"\"\"Apply a percentage discount rate.\"\"\"\n    if amount <= 0 or rate <= 0:\n        return max(0.0, amount)\n    return round(amount * (1.0 - min(rate, 1.0)), 2)\n",
+    "expected_clean": true,
+    "expected_categories": [],
+    "max_allowed_high_critical": 0
+  },
+  {
+    "id": "clean_06",
+    "scenario_type": "clean",
+    "filename": "clean_env_secret.py",
+    "code": "\"\"\"Clean env loader.\"\"\"\n\nimport os\n\n\ndef load_api_token() -> str:\n    \"\"\"Read API token from environment without hardcoding.\"\"\"\n    return os.getenv(\"SERVICE_API_TOKEN\", \"\")\n",
+    "expected_clean": true,
+    "expected_categories": [],
+    "max_allowed_high_critical": 0
+  },
+  {
+    "id": "syntax_01",
+    "scenario_type": "syntax_error",
+    "filename": "syntax_missing_colon.py",
+    "code": "def greet(name: str) -> str\n    return f\"Hello {name}\"\n",
+    "expected_clean": false,
+    "expected_categories": ["bug"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "syntax_02",
+    "scenario_type": "syntax_error",
+    "filename": "syntax_unclosed_paren.py",
+    "code": "def compute(a: int, b: int) -> int:\n    return (a + b\n",
+    "expected_clean": false,
+    "expected_categories": ["bug"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "syntax_03",
+    "scenario_type": "syntax_error",
+    "filename": "syntax_bad_indent.py",
+    "code": "def check(flag: bool) -> int:\n    if flag:\n    return 1\n    return 0\n",
+    "expected_clean": false,
+    "expected_categories": ["bug"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "syntax_04",
+    "scenario_type": "syntax_error",
+    "filename": "syntax_unterminated_str.py",
+    "code": "MESSAGE = \"hello world\n",
+    "expected_clean": false,
+    "expected_categories": ["bug"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "bug_01",
+    "scenario_type": "bug",
+    "filename": "bug_mutable_list.py",
+    "code": "def push(item: str, items: list[str] = []) -> list[str]:\n    items.append(item)\n    return items\n",
+    "expected_clean": false,
+    "expected_categories": ["bug"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "bug_02",
+    "scenario_type": "bug",
+    "filename": "bug_mutable_dict.py",
+    "code": "def put(key: str, val: int, cache: dict[str, int] = {}) -> dict[str, int]:\n    cache[key] = val\n    return cache\n",
+    "expected_clean": false,
+    "expected_categories": ["bug"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "bug_03",
+    "scenario_type": "bug",
+    "filename": "bug_undefined_var.py",
+    "code": "def calc_total(price: float) -> float:\n    return price + unknown_tax\n",
+    "expected_clean": false,
+    "expected_categories": ["bug"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "bug_04",
+    "scenario_type": "bug",
+    "filename": "bug_bare_except.py",
+    "code": "def to_int(raw: str) -> int:\n    try:\n        return int(raw)\n    except:\n        return 0\n",
+    "expected_clean": false,
+    "expected_categories": ["bug"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "bug_05",
+    "scenario_type": "bug",
+    "filename": "bug_unused_import.py",
+    "code": "import os\n\n\ndef double(x: int) -> int:\n    return x * 2\n",
+    "expected_clean": false,
+    "expected_categories": ["bug"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "bug_06",
+    "scenario_type": "bug",
+    "filename": "bug_unreachable.py",
+    "code": "def get_flag() -> bool:\n    return True\n    print(\"never runs\")\n",
+    "expected_clean": false,
+    "expected_categories": ["bug"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "bug_07",
+    "scenario_type": "bug",
+    "filename": "bug_duplicate_key.py",
+    "code": "MAPPING = {\n    \"a\": 1,\n    \"a\": 2,\n}\n",
+    "expected_clean": false,
+    "expected_categories": ["bug"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "bug_08",
+    "scenario_type": "bug",
+    "filename": "bug_wrong_arg_count.py",
+    "code": "def add(x: int, y: int) -> int:\n    return x + y\n\n\nRESULT = add(1)\n",
+    "expected_clean": false,
+    "expected_categories": ["bug"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "sec_01",
+    "scenario_type": "security",
+    "filename": "sec_sqli.py",
+    "code": "import sqlite3\n\n\ndef fetch_user(db: str, name: str) -> list[tuple[str, ...]]:\n    conn = sqlite3.connect(db)\n    cur = conn.cursor()\n    cur.execute(f\"SELECT * FROM users WHERE name = '{name}'\")\n    return cur.fetchall()\n",
+    "expected_clean": false,
+    "expected_categories": ["security"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "sec_02",
+    "scenario_type": "security",
+    "filename": "sec_shell_true.py",
+    "code": "import subprocess\n\n\ndef ping(host: str) -> int:\n    return subprocess.call(f\"ping -c 1 {host}\", shell=True)\n",
+    "expected_clean": false,
+    "expected_categories": ["security"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "sec_03",
+    "scenario_type": "security",
+    "filename": "sec_eval.py",
+    "code": "def run_expr(expr: str) -> object:\n    return eval(expr)\n",
+    "expected_clean": false,
+    "expected_categories": ["security"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "sec_04",
+    "scenario_type": "security",
+    "filename": "sec_exec.py",
+    "code": "def run_stmt(stmt: str) -> None:\n    exec(stmt)\n",
+    "expected_clean": false,
+    "expected_categories": ["security"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "sec_05",
+    "scenario_type": "security",
+    "filename": "sec_pickle.py",
+    "code": "import pickle\n\n\ndef restore(blob: bytes) -> object:\n    return pickle.loads(blob)\n",
+    "expected_clean": false,
+    "expected_categories": ["security"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "sec_06",
+    "scenario_type": "security",
+    "filename": "sec_hardcoded_secret.py",
+    "code": "DB_PASSWORD = \"super_secret_prod_password_99\"\n",
+    "expected_clean": false,
+    "expected_categories": ["security"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "sec_07",
+    "scenario_type": "security",
+    "filename": "sec_md5.py",
+    "code": "import hashlib\n\n\ndef hash_secret(val: str) -> str:\n    return hashlib.md5(val.encode(\"utf-8\")).hexdigest()\n",
+    "expected_clean": false,
+    "expected_categories": ["security"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "sec_08",
+    "scenario_type": "security",
+    "filename": "sec_os_system.py",
+    "code": "import os\n\n\ndef list_dir(path: str) -> int:\n    return os.system(f\"ls {path}\")\n",
+    "expected_clean": false,
+    "expected_categories": ["security"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "perf_01",
+    "scenario_type": "inefficient",
+    "filename": "perf_nested_dups.py",
+    "code": "def has_dups(nums: list[int]) -> bool:\n    for i in range(len(nums)):\n        for j in range(i + 1, len(nums)):\n            if nums[i] == nums[j]:\n                return True\n    return False\n",
+    "expected_clean": false,
+    "expected_categories": ["performance"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "perf_02",
+    "scenario_type": "inefficient",
+    "filename": "perf_nested_pairs.py",
+    "code": "def count_pairs(left: list[int], right: list[int]) -> int:\n    total = 0\n    for x in left:\n        for y in right:\n            if x == y:\n                total += 1\n    return total\n",
+    "expected_clean": false,
+    "expected_categories": ["performance"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "perf_03",
+    "scenario_type": "inefficient",
+    "filename": "perf_high_cc.py",
+    "code": "def route(a: int, b: int, c: int, d: int, e: int) -> str:\n    if a > 10:\n        if b > 5 and c > 5:\n            return \"r1\"\n        if d > 2 or e > 2:\n            return \"r2\"\n        return \"r3\"\n    if b > 10:\n        if c > 3 and d > 3:\n            return \"r4\"\n        if e > 3:\n            return \"r5\"\n    if c > 10 or d > 10:\n        if a == 0 and e == 0:\n            return \"r6\"\n        return \"r7\"\n    if e > 5:\n        return \"r8\"\n    return \"r9\"\n",
+    "expected_clean": false,
+    "expected_categories": ["maintainability"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "perf_04",
+    "scenario_type": "inefficient",
+    "filename": "perf_matrix_loops.py",
+    "code": "def sum_grid(rows: list[list[int]]) -> int:\n    total = 0\n    for row in rows:\n        for item in row:\n            total += item\n    return total\n",
+    "expected_clean": false,
+    "expected_categories": ["performance"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "multi_01",
+    "scenario_type": "multi_issue",
+    "filename": "multi_bug_sec.py",
+    "code": "def bad(expr: str, bag: list[str] = []) -> object:\n    bag.append(expr)\n    return eval(expr)\n",
+    "expected_clean": false,
+    "expected_categories": ["bug", "security"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "multi_02",
+    "scenario_type": "multi_issue",
+    "filename": "multi_perf_sec.py",
+    "code": "import hashlib\n\n\ndef weak_match(items: list[str], target: str) -> bool:\n    digest = hashlib.md5(target.encode()).hexdigest()\n    for a in items:\n        for b in items:\n            if a == b and a == digest:\n                return True\n    return False\n",
+    "expected_clean": false,
+    "expected_categories": ["security", "performance"],
+    "max_allowed_high_critical": 5
+  },
+  {
+    "id": "fp_01",
+    "scenario_type": "false_positive_trap",
+    "filename": "fp_header_constant.py",
+    "code": "\"\"\"HTTP header constant name, not a hardcoded secret.\"\"\"\n\nAPI_KEY_HEADER = \"X-API-Key\"\n",
+    "expected_clean": true,
+    "expected_categories": [],
+    "max_allowed_high_critical": 0
+  },
+  {
+    "id": "fp_02",
+    "scenario_type": "false_positive_trap",
+    "filename": "fp_sha256.py",
+    "code": "\"\"\"Strong cryptographic SHA-256 digest usage.\"\"\"\n\nimport hashlib\n\n\ndef digest_text(text: str) -> str:\n    \"\"\"Return SHA-256 hex digest.\"\"\"\n    return hashlib.sha256(text.encode(\"utf-8\")).hexdigest()\n",
+    "expected_clean": true,
+    "expected_categories": [],
+    "max_allowed_high_critical": 0
+  },
+  {
+    "id": "fp_03",
+    "scenario_type": "false_positive_trap",
+    "filename": "fp_parameterized_sql.py",
+    "code": "\"\"\"Safe parameterized sqlite query.\"\"\"\n\nimport sqlite3\n\n\ndef get_user(conn: sqlite3.Connection, username: str) -> tuple[str, ...] | None:\n    \"\"\"Query user safely with placeholder binding.\"\"\"\n    cur = conn.cursor()\n    cur.execute(\"SELECT id, username FROM users WHERE username = ?\", (username,))\n    return cur.fetchone()\n",
+    "expected_clean": true,
+    "expected_categories": [],
+    "max_allowed_high_critical": 0
+  },
+  {
+    "id": "fp_04",
+    "scenario_type": "false_positive_trap",
+    "filename": "fp_json_loads.py",
+    "code": "\"\"\"Safe JSON deserialization instead of pickle or eval.\"\"\"\n\nimport json\n\n\ndef parse_config(raw: str) -> dict[str, object]:\n    \"\"\"Parse JSON string safely.\"\"\"\n    data = json.loads(raw)\n    return data if isinstance(data, dict) else {}\n",
+    "expected_clean": true,
+    "expected_categories": [],
+    "max_allowed_high_critical": 0
+  }
+]

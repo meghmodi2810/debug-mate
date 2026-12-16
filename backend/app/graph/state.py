@@ -34,6 +34,7 @@ class ReviewGraphState(TypedDict, total=False):
     programming_language: str
     repository_information: dict[str, Any] | None
     use_llm: bool
+    use_rag: bool
     validation_passed: bool
 
     # Phase 2 deterministic analysis context
@@ -48,6 +49,7 @@ class ReviewGraphState(TypedDict, total=False):
     bug_findings: Annotated[list[AgentFinding], operator.add]
     security_findings: Annotated[list[AgentFinding], operator.add]
     optimization_findings: Annotated[list[AgentFinding], operator.add]
+    rag_citations: Annotated[list[str], operator.add]
 
     # Supervisor verification, status, and final output
     verification_results: VerificationResult | None
@@ -67,6 +69,7 @@ def create_initial_state(
     analysis_id: str | None = None,
     repository_information: dict[str, Any] | None = None,
     use_llm: bool = True,
+    use_rag: bool = True,
     max_retries: int = 1,
 ) -> ReviewGraphState:
     """Create a cleanly initialized ReviewGraphState with sensible defaults."""
@@ -78,6 +81,7 @@ def create_initial_state(
         programming_language=programming_language,
         repository_information=repository_information,
         use_llm=use_llm,
+        use_rag=use_rag,
         validation_passed=False,
         code_structure=None,
         static_findings=[],
@@ -86,6 +90,7 @@ def create_initial_state(
         bug_findings=[],
         security_findings=[],
         optimization_findings=[],
+        rag_citations=[],
         verification_results=None,
         execution_status="pending",
         final_report=None,

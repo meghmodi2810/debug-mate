@@ -1,13 +1,16 @@
-"""LangGraph node functions for the Debug Mate code review workflow."""
+"""LangGraph node functions for the multi-agent Debug Mate code review workflow."""
 
 from typing import Any
 
+from app.agents.bug_detector import BugDetectorAgent
 from app.agents.code_analyzer import CodeAnalyzerAgent
+from app.agents.optimization_agent import OptimizationAgent
+from app.agents.security_agent import SecurityAgent
+from app.agents.supervisor import ReviewSupervisorAgent
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.graph.state import ReviewGraphState
 from app.schemas.agents import FinalReviewReport
-from app.services.analysis_service import compute_file_score
 from app.utils.validators import InputValidationError, validate_code_submission
 
 logger = get_logger(__name__)
@@ -72,36 +75,114 @@ async def code_analyzer_node(state: ReviewGraphState) -> dict[str, Any]:
             "errors": [err],
         }
 
-    has_tool_warnings = any(ts.status in {"failed", "timeout"} for ts in tool_statuses)
-    next_status = "completed_with_warnings" if has_tool_warnings else "completed"
-
     return {
         "code_structure": structure,
         "static_findings": static_findings,
         "tool_statuses": tool_statuses,
         "code_analysis": code_analysis,
-        "execution_status": next_status,
+        "execution_status": "specialists_running",
     }
 
 
-async def finalize_phase4_report_node(state: ReviewGraphState) -> dict[str, Any]:
-    """Assemble the structured Phase 4 Code Analyzer report from graph state."""
+async def bug_detector_node(state: ReviewGraphState) -> dict[str, Any]:
+    """Run Agent 2 (Bug Detector) in parallel specialist branch."""
+    agent = BugDetectorAgent()
+    try:
+        findings, citations = await agent.run(
+            code=state.get("submitted_code") or "",
+            filename=state.get("filename") or "submitted_code.py",
+            code_analysis=state.get("code_analysis"),
+            static_findings=list(state.get("static_findings") or []),
+            use_llm=bool(state.get("use_llm", True)),
+            use_rag=bool(state.get("use_rag", True)),
+        )
+        return {"bug_findings": findings, "rag_citations": citations}
+    except Exception as exc:
+        logger.exception("graph_bug_detector_error", error=str(exc))
+        return {"bug_findings": [], "errors": [f"Bug Detector failed: {exc}"]}
+
+
+async def security_agent_node(state: ReviewGraphState) -> dict[str, Any]:
+    """Run Agent 3 (Security Analyst) in parallel specialist branch."""
+    agent = SecurityAgent()
+    try:
+        findings, citations = await agent.run(
+            code=state.get("submitted_code") or "",
+            filename=state.get("filename") or "submitted_code.py",
+            code_analysis=state.get("code_analysis"),
+            static_findings=list(state.get("static_findings") or []),
+            use_llm=bool(state.get("use_llm", True)),
+            use_rag=bool(state.get("use_rag", True)),
+        )
+        return {"security_findings": findings, "rag_citations": citations}
+    except Exception as exc:
+        logger.exception("graph_security_agent_error", error=str(exc))
+        return {"security_findings": [], "errors": [f"Security Agent failed: {exc}"]}
+
+
+async def optimization_agent_node(state: ReviewGraphState) -> dict[str, Any]:
+    """Run Agent 4 (Optimization Specialist) in parallel specialist branch."""
+    agent = OptimizationAgent()
+    try:
+        findings, citations = await agent.run(
+            code=state.get("submitted_code") or "",
+            filename=state.get("filename") or "submitted_code.py",
+            code_structure=state.get("code_structure"),
+            code_analysis=state.get("code_analysis"),
+            static_findings=list(state.get("static_findings") or []),
+            use_llm=bool(state.get("use_llm", True)),
+            use_rag=bool(state.get("use_rag", True)),
+        )
+        return {"optimization_findings": findings, "rag_citations": citations}
+    except Exception as exc:
+        logger.exception("graph_optimization_agent_error", error=str(exc))
+        return {"optimization_findings": [], "errors": [f"Optimization Agent failed: {exc}"]}
+
+
+async def supervisor_node(state: ReviewGraphState) -> dict[str, Any]:
+    """Run Agent 5 (Review Supervisor) to verify findings, deduplicate, and route."""
+    supervisor = ReviewSupervisorAgent()
+    verification, report, next_retry = await supervisor.review(
+        analysis_id=state.get("analysis_id") or "unknown",
+        filename=state.get("filename") or "submitted_code.py",
+        code=state.get("submitted_code") or "",
+        code_structure=state.get("code_structure"),
+        code_analysis=state.get("code_analysis"),
+        static_findings=list(state.get("static_findings") or []),
+        bug_findings=list(state.get("bug_findings") or []),
+        security_findings=list(state.get("security_findings") or []),
+        optimization_findings=list(state.get("optimization_findings") or []),
+        rag_citations=list(state.get("rag_citations") or []),
+        retry_count=int(state.get("retry_count") or 0),
+        max_retries=int(state.get("max_retries") or 1),
+        errors=list(state.get("errors") or []),
+        use_llm=bool(state.get("use_llm", True)),
+    )
+
+    status = "verifying" if verification.needs_reanalysis else report.execution_status
+    return {
+        "verification_results": verification,
+        "final_report": report,
+        "retry_count": next_retry,
+        "execution_status": status,
+    }
+
+
+async def finalize_report_node(state: ReviewGraphState) -> dict[str, Any]:
+    """Finalize the workflow report (handling invalid inputs cleanly)."""
     analysis_id = state.get("analysis_id") or "unknown"
     filename = state.get("filename") or "submitted_code.py"
     errors = list(state.get("errors") or [])
-    code_analysis = state.get("code_analysis")
-    code_structure = state.get("code_structure")
-    static_findings = list(state.get("static_findings") or [])
 
-    if not state.get("validation_passed", False) or code_analysis is None:
+    if not state.get("validation_passed", False):
         report = FinalReviewReport(
             analysis_id=analysis_id,
             filename=filename,
             programming_language="python",
             execution_status="failed",
-            summary="Analysis did not complete due to validation or execution errors.",
-            code_analysis=code_analysis,
-            static_findings=static_findings,
+            summary="Analysis did not complete due to validation errors.",
+            code_analysis=state.get("code_analysis"),
+            static_findings=list(state.get("static_findings") or []),
             overall_score=0.0,
             errors=errors,
         )
@@ -110,22 +191,11 @@ async def finalize_phase4_report_node(state: ReviewGraphState) -> dict[str, Any]
             "final_report": report,
         }
 
-    syntax_valid = code_structure.syntax_valid if code_structure else True
-    score = compute_file_score(static_findings, syntax_valid=syntax_valid)
-    status = state.get("execution_status") or "completed"
+    existing_report = state.get("final_report")
+    if existing_report is not None:
+        return {
+            "execution_status": existing_report.execution_status,
+            "final_report": existing_report,
+        }
 
-    report = FinalReviewReport(
-        analysis_id=analysis_id,
-        filename=filename,
-        programming_language="python",
-        execution_status=status,
-        summary=code_analysis.purpose_summary,
-        code_analysis=code_analysis,
-        static_findings=static_findings,
-        overall_score=score,
-        errors=errors,
-    )
-    return {
-        "execution_status": status,
-        "final_report": report,
-    }
+    return {"execution_status": "completed"}

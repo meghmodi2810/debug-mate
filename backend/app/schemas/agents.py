@@ -97,6 +97,51 @@ class VerificationResult(BaseModel):
     notes: list[str] = Field(default_factory=list)
 
 
+class SpecialistFindingItem(BaseModel):
+    """Structured finding item returned by specialist LLM calls before normalization."""
+
+    category: FindingCategory
+    severity: SeverityLevel
+    line_number: int = Field(ge=1)
+    title: str
+    description: str
+    recommendation: str
+    confidence: float = Field(default=0.8, ge=0.0, le=1.0)
+    confirmed_by_tool: bool = False
+    tool_reference: str | None = None
+    citation_urls: list[str] = Field(default_factory=list)
+
+
+class SpecialistAgentLLMResponse(BaseModel):
+    """Structured output contract for Bug, Security, and Optimization LLM calls."""
+
+    findings: list[SpecialistFindingItem] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+
+
+class SupervisorReviewLLMOutput(BaseModel):
+    """Structured verification output returned by Agent 5 (Review Supervisor)."""
+
+    executive_summary: str
+    rejected_finding_ids: list[str] = Field(
+        default_factory=list,
+        description="IDs of AI-inferred findings rejected for lacking evidence.",
+    )
+    severity_overrides: dict[str, SeverityLevel] = Field(
+        default_factory=dict,
+        description="Optional finding_id -> adjusted severity overrides.",
+    )
+    verification_notes: list[str] = Field(default_factory=list)
+
+
+def _default_severity_counts() -> dict[SeverityLevel, int]:
+    return {"critical": 0, "high": 0, "medium": 0, "low": 0}
+
+
+def _default_category_counts() -> dict[FindingCategory, int]:
+    return {"bug": 0, "security": 0, "performance": 0, "maintainability": 0}
+
+
 class FinalReviewReport(BaseModel):
     """Unified review report assembled at the end of the LangGraph workflow."""
 
@@ -108,6 +153,9 @@ class FinalReviewReport(BaseModel):
     code_analysis: CodeAnalyzerOutput | None = None
     findings: list[AgentFinding] = Field(default_factory=list)
     static_findings: list[NormalizedFinding] = Field(default_factory=list)
+    verification_results: VerificationResult | None = None
+    severity_counts: dict[SeverityLevel, int] = Field(default_factory=_default_severity_counts)
+    category_counts: dict[FindingCategory, int] = Field(default_factory=_default_category_counts)
     overall_score: float = Field(default=100.0, ge=0.0, le=100.0)
     citations: list[str] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)
