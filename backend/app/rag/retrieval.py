@@ -1,5 +1,6 @@
 """Grounded documentation retrieval pipeline for Debug Mate agents."""
 
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +10,7 @@ from app.rag.ingestion import get_vector_store, ingest_knowledge_base
 from app.schemas.rag import DocumentMetadata, RAGSearchResponse, RetrievedPassage
 
 logger = get_logger(__name__)
+_POPULATE_LOCK = threading.Lock()
 
 
 def format_citation(meta: DocumentMetadata) -> str:
@@ -54,16 +56,17 @@ class DocumentationRetriever:
 
     def ensure_populated(self) -> int:
         """Ingest the curated knowledge base automatically if the vector store is empty."""
-        count = self._vector_store._collection.count()
-        if count == 0 and self.knowledge_dir.exists():
-            summary = ingest_knowledge_base(
-                knowledge_dir=self.knowledge_dir,
-                persist_dir=self.persist_dir,
-                collection_name=self.collection_name,
-                settings=self.settings,
-            )
-            return summary.chunks_created
-        return count
+        with _POPULATE_LOCK:
+            count = self._vector_store._collection.count()
+            if count == 0 and self.knowledge_dir.exists():
+                summary = ingest_knowledge_base(
+                    knowledge_dir=self.knowledge_dir,
+                    persist_dir=self.persist_dir,
+                    collection_name=self.collection_name,
+                    settings=self.settings,
+                )
+                return summary.chunks_created
+            return count
 
     def retrieve(
         self,

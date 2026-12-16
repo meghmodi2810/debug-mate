@@ -1,5 +1,6 @@
 """Evaluation runner for Debug Mate's multi-agent LangGraph workflow."""
 
+import asyncio
 import json
 import time
 from pathlib import Path
@@ -105,64 +106,78 @@ async def run_evaluation_suite(
         cases = cases[:limit]
 
     outcomes: list[CaseEvaluationOutcome] = []
-    clean_cases_total = 0
-    false_positive_cases = 0
-    issue_cases_total = 0
-    issue_cases_matched = 0
-    completed_runs = 0
+    semaphore = asyncio.Semaphore(4)
 
-    for case in cases:
-        started = time.perf_counter()
-        state = await run_code_review_workflow(
-            submitted_code=case.code,
-            filename=case.filename,
-            use_llm=use_llm,
-            use_rag=use_rag,
-        )
-        latency_ms = round((time.perf_counter() - started) * 1000.0, 2)
+    async def _eval_one(case: EvaluationCase) -> tuple[CaseEvaluationOutcome, bool, bool | None]:
+        async with semaphore:
+            started = time.perf_counter()
+            state = await run_code_review_workflow(
+                submitted_code=case.code,
+                filename=case.filename,
+                use_llm=use_llm,
+                use_rag=use_rag,
+            )
+            latency_ms = round((time.perf_counter() - started) * 1000.0, 2)
+
         report = state.get("final_report")
         exec_status = state.get("execution_status") or "failed"
-        if exec_status in {"completed", "completed_with_warnings"} and report is not None:
-            completed_runs += 1
+        completed_ok = (
+            exec_status in {"completed", "completed_with_warnings"} and report is not None
+        )
 
         findings = report.findings if report is not None else []
         detected_cats: list[str] = sorted({str(f.category) for f in findings})
         high_crit = sum(1 for f in findings if f.severity in {"high", "critical"})
 
         if case.expected_clean:
-            clean_cases_total += 1
             is_fp = high_crit > case.max_allowed_high_critical or len(findings) > 0
-            if is_fp:
-                false_positive_cases += 1
             passed = not is_fp
             note = "Clean code verified" if passed else f"Unexpected findings: {detected_cats}"
+            issue_matched: bool | None = None
         else:
-            issue_cases_total += 1
             expected_set = set(case.expected_categories)
             matched = expected_set.issubset(set(detected_cats))
-            if matched:
-                issue_cases_matched += 1
             passed = matched
             note = (
                 "Matched expected categories"
                 if passed
                 else f"Expected {sorted(expected_set)}, got {detected_cats}"
             )
+            issue_matched = matched
 
-        outcomes.append(
-            CaseEvaluationOutcome(
-                case_id=case.id,
-                scenario_type=case.scenario_type,
-                passed=passed,
-                execution_status=exec_status,
-                detected_categories=detected_cats,
-                findings_count=len(findings),
-                high_critical_count=high_crit,
-                false_positive=case.expected_clean and not passed,
-                latency_ms=latency_ms,
-                notes=note,
-            )
+        outcome = CaseEvaluationOutcome(
+            case_id=case.id,
+            scenario_type=case.scenario_type,
+            passed=passed,
+            execution_status=exec_status,
+            detected_categories=detected_cats,
+            findings_count=len(findings),
+            high_critical_count=high_crit,
+            false_positive=case.expected_clean and not passed,
+            latency_ms=latency_ms,
+            notes=note,
         )
+        return outcome, completed_ok, issue_matched
+
+    results = await asyncio.gather(*(_eval_one(case) for case in cases))
+    clean_cases_total = 0
+    false_positive_cases = 0
+    issue_cases_total = 0
+    issue_cases_matched = 0
+    completed_runs = 0
+
+    for outcome, completed_ok, issue_matched in results:
+        outcomes.append(outcome)
+        if completed_ok:
+            completed_runs += 1
+        if issue_matched is None:
+            clean_cases_total += 1
+            if outcome.false_positive:
+                false_positive_cases += 1
+        else:
+            issue_cases_total += 1
+            if issue_matched:
+                issue_cases_matched += 1
 
     total = len(outcomes)
     passed_count = sum(1 for o in outcomes if o.passed)

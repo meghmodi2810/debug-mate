@@ -39,12 +39,12 @@ class Settings(BaseSettings):
     openai_api_key: str = Field(default="")
     groq_api_key: str = Field(default="")
     default_primary_llm: Literal["gemini", "openai", "groq"] = "gemini"
-    gemini_model: str = "gemini-3.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     gemini_fast_model: str = "gemini-3.5-flash-lite"
     openai_model: str = "gpt-4o"
     openai_fast_model: str = "gpt-4o-mini"
     groq_model: str = "openai/gpt-oss-120b"
-    groq_fast_model: str = "openai/gpt-oss-20b"
+    groq_fast_model: str = "openai/gpt-oss-120b"
     llm_request_timeout_seconds: int = 45
     llm_max_retries: int = 2
 

@@ -42,7 +42,7 @@
 - [x] Implement Agent 4 — Code Optimization (`backend/app/agents/optimization_agent.py`)
 - [x] Implement Agent 5 — Review Supervisor & verification/deduplication (`backend/app/agents/supervisor.py`)
 - [x] Wire parallel execution branches + bounded conditional re-analysis routing (`backend/app/graph/nodes.py`, `workflow.py`)
-- [~] Enable LangSmith tracing & redaction controls (`backend/app/core/observability.py`) + 36-case evaluation dataset (`data/evaluation/eval_dataset.json`, `backend/app/analysis/evaluator.py`) — `ruff`, `mypy`, and observability/dataset tests verified; full 36-case eval & live 5-agent test ready for local execution
+- [x] Enable LangSmith tracing & redaction controls (`backend/app/core/observability.py`) + run 36-case evaluation dataset (`data/evaluation/eval_dataset.json`, `backend/app/analysis/evaluator.py`)
 
 ## Phase 6: Traditional ML Classifier & MLflow (Days 15–17)
 - [ ] Prepare 300–500 labeled examples in `data/ml_dataset/`

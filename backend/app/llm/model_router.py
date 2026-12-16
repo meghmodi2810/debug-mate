@@ -164,15 +164,18 @@ class ModelRouter:
                     )
                     return LLMTextResponse(content=text, metadata=metadata)
                 except Exception as exc:
-                    err_detail = f"{provider}/{model_name} attempt {attempt}: {exc}"
+                    exc_text = str(exc) or type(exc).__name__
+                    err_detail = f"{provider}/{model_name} attempt {attempt}: {exc_text}"
                     errors.append(err_detail)
                     logger.warning(
                         "llm_invocation_failed",
                         provider=provider,
                         model=model_name,
                         attempt=attempt,
-                        error=str(exc),
+                        error=exc_text,
                     )
+                    if isinstance(exc, TimeoutError):
+                        break
                     if attempt < max_attempts_per_provider:
                         await asyncio.sleep(min(2.0, 0.5 * attempt))
 
@@ -254,15 +257,18 @@ class ModelRouter:
                     )
                     return parsed, metadata
                 except Exception as exc:
-                    err_detail = f"{provider}/{model_name} attempt {attempt}: {exc}"
+                    exc_text = str(exc) or type(exc).__name__
+                    err_detail = f"{provider}/{model_name} attempt {attempt}: {exc_text}"
                     errors.append(err_detail)
                     logger.warning(
                         "llm_structured_invocation_failed",
                         provider=provider,
                         model=model_name,
                         attempt=attempt,
-                        error=str(exc),
+                        error=exc_text,
                     )
+                    if isinstance(exc, TimeoutError):
+                        break
                     if attempt < max_attempts_per_provider:
                         await asyncio.sleep(min(2.0, 0.5 * attempt))
 
