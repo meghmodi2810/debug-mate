@@ -11,6 +11,7 @@ from app.schemas.analysis import (
     SeverityLevel,
 )
 from app.schemas.llm import LLMInvocationMetadata
+from app.schemas.ml import FindingMLPrediction
 
 AgentName = Literal[
     "code_analyzer",
@@ -38,6 +39,7 @@ class AgentFinding(BaseModel):
     confirmed_by_tool: bool = False
     tool_reference: str | None = None
     citation_urls: list[str] = Field(default_factory=list)
+    ml_prediction: FindingMLPrediction | None = None
 
 
 class CodeAnalyzerLLMOutput(BaseModel):
@@ -110,6 +112,7 @@ class SpecialistFindingItem(BaseModel):
     confirmed_by_tool: bool = False
     tool_reference: str | None = None
     citation_urls: list[str] = Field(default_factory=list)
+    ml_prediction: FindingMLPrediction | None = None
 
 
 class SpecialistAgentLLMResponse(BaseModel):

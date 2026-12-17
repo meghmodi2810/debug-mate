@@ -10,6 +10,7 @@ from app.core.logging import get_logger
 from app.llm.model_router import ModelRouter
 from app.llm.prompts import build_supervisor_prompt
 from app.llm.providers import list_provider_health
+from app.ml.predict import predict_findings_safe
 from app.schemas.agents import (
     AgentFinding,
     CodeAnalyzerOutput,
@@ -24,6 +25,7 @@ from app.schemas.analysis import (
     NormalizedFinding,
     SeverityLevel,
 )
+from app.schemas.ml import FindingFeatureInput
 
 logger = get_logger(__name__)
 
@@ -338,6 +340,52 @@ class ReviewSupervisorAgent:
                 logger.warning("supervisor_llm_fallback", filename=filename, error=str(exc))
 
         deduped.sort(key=lambda f: (SEVERITY_RANK[f.severity], f.line_number, f.agent_type))
+
+        # Attach supporting ML classifier predictions (never overrides static tool evidence).
+        if deduped:
+            code_lines = code.splitlines()
+            feature_items = [
+                FindingFeatureInput(
+                    tool=(
+                        finding.tool_reference.split(":", 1)[0]
+                        if finding.tool_reference
+                        else "llm_review"
+                    ),
+                    rule_id=(
+                        finding.tool_reference.split(":", 1)[1].split(" ", 1)[0]
+                        if finding.tool_reference and ":" in finding.tool_reference
+                        else "LLM-INFERRED"
+                    ),
+                    title=finding.title,
+                    description=finding.description,
+                    code_snippet=(
+                        code_lines[finding.line_number - 1].strip()
+                        if 1 <= finding.line_number <= len(code_lines)
+                        else ""
+                    ),
+                    confirmed_by_tool=finding.confirmed_by_tool,
+                )
+                for finding in deduped
+            ]
+            ml_preds = predict_findings_safe(feature_items, settings=self.settings)
+            enriched_findings: list[AgentFinding] = []
+            for finding, ml_pred in zip(deduped, ml_preds, strict=True):
+                if ml_pred is not None:
+                    finding = finding.model_copy(update={"ml_prediction": ml_pred})
+                    if (
+                        not finding.confirmed_by_tool
+                        and ml_pred.category_confidence >= 0.75
+                        and ml_pred.predicted_category != finding.category
+                    ):
+                        notes.append(
+                            f"ML classifier advisory on '{finding.title}': predicted "
+                            f"category={ml_pred.predicted_category} "
+                            f"(confidence={ml_pred.category_confidence:.2f}) vs "
+                            f"agent={finding.category}."
+                        )
+                enriched_findings.append(finding)
+            deduped = enriched_findings
+
         syntax_valid = code_structure.syntax_valid if code_structure else True
         overall_score = _compute_agent_report_score(deduped, syntax_valid=syntax_valid)
         sev_counts, cat_counts = _count_agent_findings(deduped)

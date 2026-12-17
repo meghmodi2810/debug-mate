@@ -6,7 +6,7 @@
 - [x] Create `.venv` virtual environment (Python 3.13)
 - [x] Scaffold directory structure (`backend/`, `frontend/`, `data/`, `experiments/`, `deployment/`, `docs/`)
 - [x] Define `backend/requirements.txt`, `requirements.txt`, `requirements-dev.txt`, `.gitignore`
-- [~] Install dependencies in `.venv` (Phase 1–3 packages installed: FastAPI, Uvicorn, Pydantic, Ruff, Pylint, Bandit, Radon, Pyright, Mypy, LangChain, LangGraph, LangSmith, Gemini/OpenAI/Groq providers, CPU PyTorch, Sentence-Transformers, ChromaDB, BeautifulSoup4, PyPDF; remaining Phase 6–7 database/ML/report packages pending)
+- [~] Install dependencies in `.venv` (Phase 1–6 packages installed: FastAPI, Uvicorn, Pydantic, Ruff, Pylint, Bandit, Radon, Pyright, Mypy, LangChain, LangGraph, LangSmith, Gemini/OpenAI/Groq providers, CPU PyTorch, Sentence-Transformers, ChromaDB, BeautifulSoup4, PyPDF, Scikit-learn, Pandas, MLflow; remaining Phase 7 database/PDF packages pending)
 - [x] Create `.env.example`, `README.md`, and `docs/PROGRESS.md`
 - [x] Implement core configuration (`backend/app/core/config.py`) and structured logging (`backend/app/core/logging.py`)
 - [x] Implement Pydantic health/metrics base schemas (`backend/app/schemas/health.py`)
@@ -45,10 +45,10 @@
 - [x] Enable LangSmith tracing & redaction controls (`backend/app/core/observability.py`) + run 36-case evaluation dataset (`data/evaluation/eval_dataset.json`, `backend/app/analysis/evaluator.py`)
 
 ## Phase 6: Traditional ML Classifier & MLflow (Days 15–17)
-- [ ] Prepare 300–500 labeled examples in `data/ml_dataset/`
-- [ ] Implement training & evaluation (`backend/app/ml/train.py`, `evaluate.py`)
-- [ ] Track experiments & register model versions in MLflow (`backend/app/ml/model_registry.py`)
-- [ ] Integrate versioned prediction helper (`backend/app/ml/predict.py`) into Supervisor
+- [x] Prepare 300–500 labeled examples in `data/ml_dataset/` (`findings_dataset.csv`, `README.md`, 400 examples)
+- [x] Implement training & evaluation (`backend/app/ml/train.py`, `evaluate.py`, `features.py`)
+- [x] Track experiments & register model versions in MLflow (`backend/app/ml/model_registry.py`)
+- [x] Integrate versioned prediction helper (`backend/app/ml/predict.py`) into Supervisor (`backend/app/agents/supervisor.py`, `backend/tests/test_ml_pipeline.py`)
 
 ## Phase 7: Frontend, Database Persistence & Report Export (Days 18–20)
 - [ ] Set up SQLAlchemy models & Alembic migrations for PostgreSQL
