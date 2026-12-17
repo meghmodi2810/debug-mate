@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Overview — Debug Mate</title>
+  <link rel="stylesheet" href="/vendor/bootstrap.min.css" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="navbar-host"></div>
+
+  <main class="container py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+      <div>
+        <h1 class="h4 fw-bold mb-1">Overview</h1>
+        <p class="text-secondary small mb-0">Live summary of your code quality and safety scans.</p>
+      </div>
+      <div class="d-flex gap-2">
+        <button id="refreshBtn" class="btn btn-outline-secondary btn-sm" type="button">Refresh</button>
+        <a href="/analyze.html" class="btn btn-primary btn-sm px-3">+ Scan New Code</a>
+      </div>
+    </div>
+
+    <div id="errorBanner" class="alert alert-danger d-none"></div>
+
+    <!-- KPI Cards -->
+    <div class="row g-3 mb-4">
+      <div class="col-6 col-lg-3">
+        <div class="dm-card p-3 h-100">
+          <div class="dm-kpi-label mb-1">Total Scans</div>
+          <div id="kpiScans" class="dm-kpi-value">-</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="dm-card p-3 h-100">
+          <div class="dm-kpi-label mb-1">Avg Quality Score</div>
+          <div id="kpiAvgScore" class="dm-kpi-value">-</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="dm-card p-3 h-100">
+          <div class="dm-kpi-label mb-1">Security Risks</div>
+          <div id="kpiSecurity" class="dm-kpi-value text-danger">-</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="dm-card p-3 h-100">
+          <div class="dm-kpi-label mb-1">Bugs & High-Risk</div>
+          <div id="kpiBugsHigh" class="dm-kpi-value text-warning">-</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="row g-3 mb-4">
+      <div class="col-lg-5">
+        <div class="dm-card p-3 h-100">
+          <h2 class="h6 fw-semibold mb-3">Quality Score Trend</h2>
+          <div class="dm-chart-box"><canvas id="trendChart"></canvas></div>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <div class="dm-card p-3 h-100">
+          <h2 class="h6 fw-semibold mb-3">Issues by Type</h2>
+          <div class="dm-chart-box"><canvas id="categoryChart"></canvas></div>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="dm-card p-3 h-100">
+          <h2 class="h6 fw-semibold mb-3">Issues by Urgency</h2>
+          <div class="dm-chart-box"><canvas id="severityChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Recent Scans -->
+    <div class="dm-card p-3">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h6 fw-semibold mb-0">Recent Scans</h2>
+        <a href="/history.html" class="small text-decoration-none">View all &rarr;</a>
+      </div>
+
+      <div id="emptyState" class="text-center py-5 d-none">
+        <p class="text-secondary mb-3">No scans yet. Check your first Python file in seconds.</p>
+        <a href="/analyze.html" class="btn btn-primary btn-sm px-4">Scan Your First File</a>
+      </div>
+
+      <div id="tableWrap" class="table-responsive d-none">
+        <table class="table table-hover align-middle mb-0 small">
+          <thead>
+            <tr>
+              <th>File</th>
+              <th>Mode</th>
+              <th>Score</th>
+              <th>Issues</th>
+              <th>Date</th>
+              <th class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="recentBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script src="/vendor/bootstrap.bundle.min.js"></script>
+  <script src="/vendor/chart.umd.min.js"></script>
+  <script src="/js/app.js"></script>
+  <script>
+    DM.initNavbar("dashboard");
+    let charts = {};
+    let lastData = null;
+
+    function destroyCharts() {
+      Object.values(charts).forEach((c) => c && c.destroy());
+      charts = {};
+    }
+
+    function renderCharts(dash) {
+      destroyCharts();
+      const colors = DM.chartColors();
+
+      const trendLabels = dash.score_trend.length ? dash.score_trend.map((x) => x.label) : ["No data"];
+      const trendScores = dash.score_trend.length ? dash.score_trend.map((x) => x.score) : [0];
+
+      charts.trend = new Chart(document.getElementById("trendChart"), {
+        type: "line",
+        data: {
+          labels: trendLabels,
+          datasets: [{
+            label: "Score",
+            data: trendScores,
+            borderColor: "#2563eb",
+            backgroundColor: "rgba(37, 99, 235, 0.14)",
+            fill: true,
+            tension: 0.3,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { min: 0, max: 100, ticks: { color: colors.text }, grid: { color: colors.grid } },
+            x: { ticks: { color: colors.text }, grid: { display: false } },
+          },
+        },
+      });
+
+      const cat = dash.category_totals;
+      charts.cat = new Chart(document.getElementById("categoryChart"), {
+        type: "doughnut",
+        data: {
+          labels: ["Bugs", "Security", "Speed", "Cleanliness"],
+          datasets: [{
+            data: [cat.bug || 0, cat.security || 0, cat.performance || 0, cat.maintainability || 0],
+            backgroundColor: ["#f59e0b", "#dc2626", "#2563eb", "#10b981"],
+            borderWidth: 0,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: "bottom", labels: { color: colors.text, boxWidth: 11 } } },
+        },
+      });
+
+      const sev = dash.severity_totals;
+      charts.sev = new Chart(document.getElementById("severityChart"), {
+        type: "bar",
+        data: {
+          labels: ["Critical", "High", "Medium", "Low"],
+          datasets: [{
+            data: [sev.critical || 0, sev.high || 0, sev.medium || 0, sev.low || 0],
+            backgroundColor: ["#dc2626", "#ea580c", "#d97706", "#2563eb"],
+            borderRadius: 6,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, ticks: { precision: 0, color: colors.text }, grid: { color: colors.grid } },
+            x: { ticks: { color: colors.text }, grid: { display: false } },
+          },
+        },
+      });
+    }
+
+    async function loadDashboard() {
+      const errBanner = document.getElementById("errorBanner");
+      errBanner.classList.add("d-none");
+      try {
+        const data = await DM.apiJson("/api/v1/history?limit=8");
+        lastData = data;
+        const d = data.dashboard;
+
+        document.getElementById("kpiScans").textContent = d.total_analyses;
+        document.getElementById("kpiAvgScore").textContent = d.total_analyses ? `${d.average_score}/100` : "-";
+        document.getElementById("kpiSecurity").textContent = d.security_findings;
+        document.getElementById("kpiBugsHigh").textContent = `${d.bugs_identified} / ${d.high_severity_findings}`;
+
+        renderCharts(d);
+
+        const empty = document.getElementById("emptyState");
+        const wrap = document.getElementById("tableWrap");
+        const tbody = document.getElementById("recentBody");
+
+        if (!data.items.length) {
+          empty.classList.remove("d-none");
+          wrap.classList.add("d-none");
+        } else {
+          empty.classList.add("d-none");
+          wrap.classList.remove("d-none");
+          tbody.innerHTML = data.items.map((item) => {
+            const tone = DM.scoreTone(item.overall_score);
+            return `
+              <tr>
+                <td class="fw-medium">${DM.escapeHtml(item.filename)}</td>
+                <td><span class="badge text-bg-light border text-dark">${item.used_ai ? "Full AI" : "Quick"}</span></td>
+                <td><span class="badge ${tone.cls}">${item.overall_score}</span></td>
+                <td>${item.total_findings}</td>
+                <td class="text-secondary">${DM.escapeHtml(DM.formatDate(item.created_at))}</td>
+                <td class="text-end">
+                  <a href="/results.html?id=${encodeURIComponent(item.analysis_id)}" class="btn btn-sm btn-outline-primary py-0 px-2">View</a>
+                  <a href="/api/v1/reports/${encodeURIComponent(item.analysis_id)}" class="btn btn-sm btn-outline-secondary py-0 px-2">PDF</a>
+                </td>
+              </tr>
+            `;
+          }).join("");
+        }
+      } catch (err) {
+        errBanner.textContent = err.message;
+        errBanner.classList.remove("d-none");
+      }
+    }
+
+    document.getElementById("refreshBtn").addEventListener("click", loadDashboard);
+    window.addEventListener("dm:theme-changed", () => { if (lastData) renderCharts(lastData.dashboard); });
+    loadDashboard();
+  </script>
+</body>
+</html>

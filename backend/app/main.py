@@ -3,27 +3,34 @@
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.routes.analyze import router as analyze_router
 from app.api.routes.health import router as health_router
+from app.api.routes.history import router as history_router
+from app.api.routes.settings import router as settings_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
+from app.database.session import init_database
 
 logger = get_logger(__name__)
+FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Initialize application state and logging on startup."""
+    """Initialize application state, database tables, and logging on startup."""
     settings = get_settings()
     configure_logging(
         log_level=settings.log_level,
         json_logs=settings.app_env == "production",
     )
+    _, db_backend = init_database(settings=settings)
     app.state.started_at = time.monotonic()
     app.state.total_requests = 0
     app.state.total_analyses = 0
@@ -32,6 +39,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app_name=settings.app_name,
         version=settings.app_version,
         environment=settings.app_env,
+        database_backend=db_backend,
     )
     yield
     logger.info("application_shutdown", app_name=settings.app_name)
@@ -75,6 +83,16 @@ def create_app() -> FastAPI:
 
     app.include_router(health_router, prefix="/api/v1")
     app.include_router(analyze_router, prefix="/api/v1")
+    app.include_router(history_router, prefix="/api/v1")
+    app.include_router(settings_router, prefix="/api/v1")
+
+    if FRONTEND_DIR.exists():
+        app.mount(
+            "/",
+            StaticFiles(directory=str(FRONTEND_DIR), html=True),
+            name="frontend",
+        )
+
     return app
 
 

@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Report — Debug Mate</title>
+  <link rel="stylesheet" href="/vendor/bootstrap.min.css" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="navbar-host"></div>
+
+  <main class="container py-4">
+    <div id="loadingBox" class="text-center py-5">
+      <div class="spinner-border text-primary mb-2"></div>
+      <div class="text-secondary small">Loading your report...</div>
+    </div>
+
+    <div id="errorBox" class="alert alert-danger d-none"></div>
+
+    <div id="reportRoot" class="d-none">
+      <!-- Top Header -->
+      <div class="dm-card p-4 mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+              <h1 id="repFilename" class="h4 fw-bold mb-0">-</h1>
+              <span id="repModeBadge" class="badge text-bg-light border text-dark">-</span>
+            </div>
+            <div id="repMeta" class="small text-secondary">-</div>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <span id="repScorePill" class="dm-score-pill">-</span>
+            <a id="pdfBtn" href="#" class="btn btn-primary btn-sm px-3">Download PDF</a>
+            <a href="/analyze.html" class="btn btn-outline-secondary btn-sm">New Scan</a>
+          </div>
+        </div>
+        <hr class="my-3" />
+        <p id="repSummary" class="mb-0"></p>
+      </div>
+
+      <!-- Summary + Chart -->
+      <div class="row g-3 mb-4">
+        <div class="col-md-5">
+          <div class="dm-card p-3 h-100">
+            <h2 class="h6 fw-semibold mb-3">Issues Breakdown</h2>
+            <div class="dm-chart-box"><canvas id="reportChart"></canvas></div>
+          </div>
+        </div>
+        <div class="col-md-7">
+          <div class="dm-card p-3 h-100">
+            <h2 class="h6 fw-semibold mb-3">At a Glance</h2>
+            <div class="row g-2 text-center mb-3">
+              <div class="col-3"><div class="p-2 border rounded-3"><div id="cntCritical" class="h5 fw-bold text-danger mb-0">0</div><div class="small text-secondary">Critical</div></div></div>
+              <div class="col-3"><div class="p-2 border rounded-3"><div id="cntHigh" class="h5 fw-bold text-warning mb-0">0</div><div class="small text-secondary">High</div></div></div>
+              <div class="col-3"><div class="p-2 border rounded-3"><div id="cntMedium" class="h5 fw-bold mb-0">0</div><div class="small text-secondary">Medium</div></div></div>
+              <div class="col-3"><div class="p-2 border rounded-3"><div id="cntLow" class="h5 fw-bold text-primary mb-0">0</div><div class="small text-secondary">Low</div></div></div>
+            </div>
+            <h3 class="h6 fw-semibold mb-2">Documentation References</h3>
+            <ul id="citationsList" class="small text-secondary mb-0 ps-3"></ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Filter Bar + Findings -->
+      <div class="dm-card p-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <div class="btn-group btn-group-sm" role="group">
+            <button class="btn btn-outline-primary active filter-btn" data-filter="all" type="button">All</button>
+            <button class="btn btn-outline-primary filter-btn" data-filter="urgent" type="button">Critical & High</button>
+            <button class="btn btn-outline-primary filter-btn" data-filter="bug" type="button">Bugs</button>
+            <button class="btn btn-outline-primary filter-btn" data-filter="security" type="button">Security</button>
+            <button class="btn btn-outline-primary filter-btn" data-filter="perf" type="button">Speed & Cleanliness</button>
+          </div>
+          <input id="findingSearch" type="search" class="form-control form-control-sm" style="max-width: 240px;" placeholder="Filter issues..." />
+        </div>
+
+        <div id="findingsList" class="d-flex flex-column gap-3"></div>
+      </div>
+    </div>
+  </main>
+
+  <script src="/vendor/bootstrap.bundle.min.js"></script>
+  <script src="/vendor/chart.umd.min.js"></script>
+  <script src="/js/app.js"></script>
+  <script>
+    DM.initNavbar("results");
+
+    let currentDetail = null;
+    let activeFilter = "all";
+    let repChart = null;
+
+    function renderChart(detail) {
+      if (repChart) repChart.destroy();
+      const colors = DM.chartColors();
+      const c = detail.category_counts;
+      repChart = new Chart(document.getElementById("reportChart"), {
+        type: "doughnut",
+        data: {
+          labels: ["Bugs", "Security", "Speed", "Cleanliness"],
+          datasets: [{
+            data: [c.bug || 0, c.security || 0, c.performance || 0, c.maintainability || 0],
+            backgroundColor: ["#f59e0b", "#dc2626", "#2563eb", "#10b981"],
+            borderWidth: 0,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: "bottom", labels: { color: colors.text, boxWidth: 11 } } },
+        },
+      });
+    }
+
+    function renderFindings() {
+      if (!currentDetail) return;
+      const needle = document.getElementById("findingSearch").value.trim().toLowerCase();
+      const items = currentDetail.findings.filter((f) => {
+        if (activeFilter === "urgent" && !["critical", "high"].includes(f.severity)) return false;
+        if (activeFilter === "bug" && f.finding_category !== "bug") return false;
+        if (activeFilter === "security" && f.finding_category !== "security") return false;
+        if (activeFilter === "perf" && !["performance", "maintainability"].includes(f.finding_category)) return false;
+        if (needle && !(`${f.title} ${f.description} ${f.recommendation}`.toLowerCase().includes(needle))) return false;
+        return true;
+      });
+
+      const host = document.getElementById("findingsList");
+      if (!items.length) {
+        host.innerHTML = `<div class="text-center text-secondary py-4 small">No matching issues found.</div>`;
+        return;
+      }
+
+      host.innerHTML = items.map((f) => {
+        const sourceTag = f.confirmed_by_tool
+          ? `<span class="badge text-bg-success-subtle text-success-emphasis border">Verified by ${DM.escapeHtml(f.tool_reference || "Tool")}</span>`
+          : `<span class="badge text-bg-info-subtle text-info-emphasis border">AI Review</span>`;
+        const mlTag = f.ml_category
+          ? `<span class="badge text-bg-light border text-dark">ML: ${DM.escapeHtml(DM.categoryLabel(f.ml_category))} (${Math.round((f.ml_confidence || 0) * 100)}%)</span>`
+          : "";
+        const links = (f.citation_urls || []).slice(0, 2).map((u) =>
+          `<a href="${DM.escapeHtml(u)}" target="_blank" rel="noopener" class="small me-3">${DM.escapeHtml(u)}</a>`
+        ).join("");
+
+        return `
+          <div class="dm-finding-card p-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                ${DM.severityBadge(f.severity)}
+                <span class="badge text-bg-secondary">${DM.escapeHtml(DM.categoryLabel(f.finding_category))}</span>
+                <span class="fw-semibold">${DM.escapeHtml(f.title)}</span>
+              </div>
+              <span class="small text-secondary">Line ${f.line_number}</span>
+            </div>
+            <p class="small mb-2"><strong>What's wrong:</strong> ${DM.escapeHtml(f.description)}</p>
+            <p class="small mb-2 text-success-emphasis"><strong>How to fix:</strong> ${DM.escapeHtml(f.recommendation)}</p>
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+              ${sourceTag}
+              ${mlTag}
+            </div>
+            ${links ? `<div class="mt-2 pt-2 border-top">${links}</div>` : ""}
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function init() {
+      const id = new URLSearchParams(window.location.search).get("id");
+      const loading = document.getElementById("loadingBox");
+      const errBox = document.getElementById("errorBox");
+      const root = document.getElementById("reportRoot");
+
+      if (!id) {
+        loading.classList.add("d-none");
+        errBox.textContent = "No report ID provided. Pick a scan from History or start a new scan.";
+        errBox.classList.remove("d-none");
+        return;
+      }
+
+      try {
+        const detail = await DM.apiJson(`/api/v1/analysis/${encodeURIComponent(id)}`);
+        currentDetail = detail;
+        loading.classList.add("d-none");
+        root.classList.remove("d-none");
+
+        document.getElementById("repFilename").textContent = detail.filename;
+        document.getElementById("repModeBadge").textContent = detail.used_ai ? "Full AI Team" : "Quick Scan";
+        document.getElementById("repMeta").textContent = `Scanned ${DM.formatDate(detail.created_at)} • ${detail.total_findings} issue(s)`;
+        document.getElementById("repSummary").textContent = detail.summary;
+
+        const tone = DM.scoreTone(detail.overall_score);
+        const pill = document.getElementById("repScorePill");
+        pill.className = `dm-score-pill ${tone.cls}`;
+        pill.textContent = `${detail.overall_score}/100 • ${tone.label}`;
+
+        document.getElementById("pdfBtn").href = `/api/v1/reports/${encodeURIComponent(detail.analysis_id)}`;
+        document.getElementById("cntCritical").textContent = detail.severity_counts.critical || 0;
+        document.getElementById("cntHigh").textContent = detail.severity_counts.high || 0;
+        document.getElementById("cntMedium").textContent = detail.severity_counts.medium || 0;
+        document.getElementById("cntLow").textContent = detail.severity_counts.low || 0;
+
+        const citHost = document.getElementById("citationsList");
+        citHost.innerHTML = detail.citations.length
+          ? detail.citations.slice(0, 6).map((c) => `<li>${DM.escapeHtml(c)}</li>`).join("")
+          : "<li>No external references attached for this scan.</li>";
+
+        renderChart(detail);
+        renderFindings();
+      } catch (err) {
+        loading.classList.add("d-none");
+        errBox.textContent = err.message;
+        errBox.classList.remove("d-none");
+      }
+    }
+
+    document.querySelectorAll(".filter-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".filter-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeFilter = btn.dataset.filter;
+        renderFindings();
+      });
+    });
+    document.getElementById("findingSearch").addEventListener("input", renderFindings);
+    window.addEventListener("dm:theme-changed", () => { if (currentDetail) renderChart(currentDetail); });
+    init();
+  </script>
+</body>
+</html>

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Settings — Debug Mate</title>
+  <link rel="stylesheet" href="/vendor/bootstrap.min.css" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="navbar-host"></div>
+
+  <main class="container py-4" style="max-width: 780px;">
+    <div class="mb-4">
+      <h1 class="h4 fw-bold mb-1">Settings</h1>
+      <p class="text-secondary small mb-0">AI connections, privacy options, and system health (keys stay hidden).</p>
+    </div>
+
+    <div id="saveBanner" class="alert alert-success d-none small">Preferences saved.</div>
+    <div id="errorBanner" class="alert alert-danger d-none small"></div>
+
+    <div class="dm-card p-4 mb-4">
+      <h2 class="h6 fw-semibold mb-3">AI Provider Status</h2>
+      <div id="providerList" class="list-group list-group-flush"></div>
+    </div>
+
+    <div class="dm-card p-4 mb-4">
+      <h2 class="h6 fw-semibold mb-3">Preferences & Privacy</h2>
+      <div class="mb-3">
+        <label for="primaryLlm" class="form-label small fw-medium">Default Primary AI</label>
+        <select id="primaryLlm" class="form-select form-select-sm" style="max-width: 240px;">
+          <option value="gemini">Google Gemini</option>
+          <option value="groq">Groq</option>
+          <option value="openai">OpenAI</option>
+        </select>
+      </div>
+      <div class="form-check form-switch mb-2">
+        <input id="redactSwitch" class="form-check-input" type="checkbox" />
+        <label class="form-check-label small" for="redactSwitch">Hide raw source code in external LangSmith traces</label>
+      </div>
+      <div class="form-check form-switch mb-3">
+        <input id="tracingSwitch" class="form-check-input" type="checkbox" />
+        <label class="form-check-label small" for="tracingSwitch">Enable LangSmith tracing</label>
+      </div>
+      <button id="saveBtn" type="button" class="btn btn-primary btn-sm px-4">Save Preferences</button>
+    </div>
+
+    <div class="dm-card p-4">
+      <h2 class="h6 fw-semibold mb-2">System Info</h2>
+      <div id="systemInfo" class="small text-secondary">-</div>
+    </div>
+  </main>
+
+  <script src="/vendor/bootstrap.bundle.min.js"></script>
+  <script src="/js/app.js"></script>
+  <script>
+    DM.initNavbar("settings");
+
+    function renderSettings(data) {
+      document.getElementById("primaryLlm").value = data.default_primary_llm;
+      document.getElementById("redactSwitch").checked = data.redact_source_in_traces;
+      document.getElementById("tracingSwitch").checked = data.langsmith_tracing;
+
+      document.getElementById("providerList").innerHTML = data.providers.map((p) => {
+        const badge = p.configured
+          ? '<span class="badge text-bg-success">Connected</span>'
+          : '<span class="badge text-bg-secondary">Not Configured</span>';
+        return `
+          <div class="list-group-item px-0 bg-transparent d-flex justify-content-between align-items-center small">
+            <div>
+              <span class="fw-semibold text-capitalize">${DM.escapeHtml(p.provider)}</span>
+              <span class="text-secondary ms-2">${DM.escapeHtml(p.primary_model)}</span>
+            </div>
+            ${badge}
+          </div>
+        `;
+      }).join("");
+
+      document.getElementById("systemInfo").textContent =
+        `Database: ${data.database_backend} • ML Model: ${data.mlflow_model_name} (v${data.mlflow_model_version}) • Environment: ${data.environment}`;
+    }
+
+    async function loadSettings() {
+      try {
+        const data = await DM.apiJson("/api/v1/settings");
+        renderSettings(data);
+      } catch (err) {
+        const eb = document.getElementById("errorBanner");
+        eb.textContent = err.message;
+        eb.classList.remove("d-none");
+      }
+    }
+
+    document.getElementById("saveBtn").addEventListener("click", async () => {
+      const sb = document.getElementById("saveBanner");
+      const eb = document.getElementById("errorBanner");
+      sb.classList.add("d-none");
+      eb.classList.add("d-none");
+      try {
+        const updated = await DM.apiJson("/api/v1/settings", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            default_primary_llm: document.getElementById("primaryLlm").value,
+            redact_source_in_traces: document.getElementById("redactSwitch").checked,
+            langsmith_tracing: document.getElementById("tracingSwitch").checked,
+          }),
+        });
+        renderSettings(updated);
+        sb.classList.remove("d-none");
+      } catch (err) {
+        eb.textContent = err.message;
+        eb.classList.remove("d-none");
+      }
+    });
+
+    loadSettings();
+  </script>
+</body>
+</html>

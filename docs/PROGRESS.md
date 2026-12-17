@@ -6,7 +6,7 @@
 - [x] Create `.venv` virtual environment (Python 3.13)
 - [x] Scaffold directory structure (`backend/`, `frontend/`, `data/`, `experiments/`, `deployment/`, `docs/`)
 - [x] Define `backend/requirements.txt`, `requirements.txt`, `requirements-dev.txt`, `.gitignore`
-- [~] Install dependencies in `.venv` (Phase 1–6 packages installed: FastAPI, Uvicorn, Pydantic, Ruff, Pylint, Bandit, Radon, Pyright, Mypy, LangChain, LangGraph, LangSmith, Gemini/OpenAI/Groq providers, CPU PyTorch, Sentence-Transformers, ChromaDB, BeautifulSoup4, PyPDF, Scikit-learn, Pandas, MLflow; remaining Phase 7 database/PDF packages pending)
+- [x] Install core local dependencies in `.venv` (Phase 1–7 packages installed: FastAPI, Uvicorn, Pydantic, Ruff, Pylint, Bandit, Radon, Pyright, Mypy, LangChain, LangGraph, LangSmith, Gemini/OpenAI/Groq providers, CPU PyTorch, Sentence-Transformers, ChromaDB, BeautifulSoup4, PyPDF, Scikit-learn, Pandas, MLflow, SQLAlchemy, Psycopg, Alembic, ReportLab)
 - [x] Create `.env.example`, `README.md`, and `docs/PROGRESS.md`
 - [x] Implement core configuration (`backend/app/core/config.py`) and structured logging (`backend/app/core/logging.py`)
 - [x] Implement Pydantic health/metrics base schemas (`backend/app/schemas/health.py`)
@@ -51,10 +51,10 @@
 - [x] Integrate versioned prediction helper (`backend/app/ml/predict.py`) into Supervisor (`backend/app/agents/supervisor.py`, `backend/tests/test_ml_pipeline.py`)
 
 ## Phase 7: Frontend, Database Persistence & Report Export (Days 18–20)
-- [ ] Set up SQLAlchemy models & Alembic migrations for PostgreSQL
-- [ ] Implement PDF report generation (`backend/app/analysis/report_generator.py`)
-- [ ] Implement `GET /api/v1/analysis/{id}`, `GET /api/v1/history`, `GET /api/v1/reports/{id}`
-- [ ] Build Bootstrap 5 + Vanilla JS frontend (`dashboard.html`, `analyze.html`, `results.html`, `history.html`, `settings.html`) with dark/light themes
+- [x] Set up SQLAlchemy models & Alembic migrations for PostgreSQL (`backend/app/database/`, `backend/alembic/`)
+- [x] Implement PDF report generation (`backend/app/analysis/report_generator.py`)
+- [x] Implement `GET /api/v1/analysis/{id}`, `GET /api/v1/history`, `GET /api/v1/reports/{id}` + `/api/v1/settings` (`backend/app/api/routes/history.py`, `settings.py`)
+- [x] Build Bootstrap 5 + Vanilla JS + Chart.js minimal dynamic frontend (`frontend/dashboard.html`, `analyze.html`, `results.html`, `history.html`, `settings.html`) with dark/light themes & local vendored assets (`frontend/vendor/`)
 
 ## Phase 8: Testing, Docker & CI/CD (Days 21–23)
 - [ ] Complete unit, integration, and AI evaluation test suites

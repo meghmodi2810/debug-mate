@@ -1,0 +1,364 @@
+"""Database persistence and dashboard aggregation helpers for Debug Mate."""
+
+import json
+import uuid
+from datetime import UTC, datetime
+from typing import Any, cast
+
+from sqlalchemy.orm import Session
+
+from app.database.models import AnalysisRecord, AnalysisReportRecord, FindingRecord
+from app.schemas.agents import FinalReviewReport
+from app.schemas.analysis import AnalysisResponse, FindingCategory, SeverityLevel
+from app.schemas.ml import FindingFeatureInput
+from app.schemas.persistence import (
+    AnalysisDetailResponse,
+    DashboardSummary,
+    HistoryItem,
+    HistoryResponse,
+    PersistedFindingItem,
+)
+
+
+def _record_to_history_item(row: AnalysisRecord) -> HistoryItem:
+    return HistoryItem(
+        analysis_id=row.id,
+        filename=row.filename,
+        programming_language=row.programming_language,
+        analysis_status=row.analysis_status,
+        overall_score=round(float(row.overall_score), 1),
+        summary=row.summary,
+        used_ai=row.used_ai,
+        total_findings=row.total_findings,
+        high_critical_count=row.critical_count + row.high_count,
+        severity_counts={
+            "critical": row.critical_count,
+            "high": row.high_count,
+            "medium": row.medium_count,
+            "low": row.low_count,
+        },
+        category_counts={
+            "bug": row.bug_count,
+            "security": row.security_count,
+            "performance": row.performance_count,
+            "maintainability": row.maintainability_count,
+        },
+        duration_ms=round(float(row.duration_ms), 2),
+        created_at=row.created_at,
+    )
+
+
+def save_static_analysis_to_db(
+    db: Session,
+    response: AnalysisResponse,
+    *,
+    ml_predictions_by_key: dict[str, Any] | None = None,
+) -> None:
+    """Persist a quick static AnalysisResponse (single or multi-file) to the database."""
+    now = datetime.now(UTC)
+    filenames = ", ".join(f.filename for f in response.files)
+    display_name = filenames if len(filenames) <= 240 else f"{response.files[0].filename} (+)"
+
+    summary_text = (
+        f"Quick static check completed across {len(response.files)} file(s). "
+        f"Found {response.total_findings} issue(s) with an overall score of "
+        f"{response.overall_score}/100."
+    )
+
+    record = AnalysisRecord(
+        id=response.analysis_id,
+        filename=display_name,
+        programming_language=response.language,
+        analysis_status=response.status,
+        overall_score=response.overall_score,
+        summary=summary_text,
+        used_ai=False,
+        total_findings=response.total_findings,
+        critical_count=response.severity_counts.get("critical", 0),
+        high_count=response.severity_counts.get("high", 0),
+        medium_count=response.severity_counts.get("medium", 0),
+        low_count=response.severity_counts.get("low", 0),
+        bug_count=response.category_counts.get("bug", 0),
+        security_count=response.category_counts.get("security", 0),
+        performance_count=response.category_counts.get("performance", 0),
+        maintainability_count=response.category_counts.get("maintainability", 0),
+        duration_ms=response.duration_ms,
+        created_at=response.created_at,
+        completed_at=now,
+    )
+    db.add(record)
+
+    ml_map = ml_predictions_by_key or {}
+    for file_res in response.files:
+        for finding in file_res.findings:
+            ml_pred = ml_map.get(finding.id)
+            db.add(
+                FindingRecord(
+                    id=f"{response.analysis_id[:8]}-{finding.id}-{uuid.uuid4().hex[:6]}",
+                    analysis_id=response.analysis_id,
+                    agent_type=finding.tool,
+                    finding_category=finding.category,
+                    severity=finding.severity,
+                    file_path=finding.file_path,
+                    line_number=finding.line_number,
+                    title=finding.title[:250],
+                    description=finding.description,
+                    recommendation=finding.recommendation,
+                    confidence=finding.confidence,
+                    confirmed_by_tool=finding.confirmed_by_tool,
+                    tool_reference=f"{finding.tool}:{finding.rule_id}",
+                    citation_urls_json="[]",
+                    ml_category=ml_pred.predicted_category if ml_pred else None,
+                    ml_severity=ml_pred.predicted_severity if ml_pred else None,
+                    ml_confidence=ml_pred.category_confidence if ml_pred else None,
+                )
+            )
+
+    report_payload = {
+        "mode": "quick",
+        "citations": [],
+        "files": [f.model_dump(mode="json") for f in response.files],
+    }
+    db.add(
+        AnalysisReportRecord(
+            analysis_id=response.analysis_id,
+            report_content=json.dumps(report_payload),
+        )
+    )
+    db.commit()
+
+
+def save_ai_report_to_db(
+    db: Session,
+    report: FinalReviewReport,
+    *,
+    duration_ms: float,
+    created_at: datetime | None = None,
+) -> None:
+    """Persist a full 5-agent LangGraph FinalReviewReport to the database."""
+    now = datetime.now(UTC)
+    sev = report.severity_counts
+    cat = report.category_counts
+
+    record = AnalysisRecord(
+        id=report.analysis_id,
+        filename=report.filename[:255],
+        programming_language=report.programming_language,
+        analysis_status=report.execution_status,
+        overall_score=report.overall_score,
+        summary=report.summary,
+        used_ai=True,
+        total_findings=len(report.findings),
+        critical_count=sev.get("critical", 0),
+        high_count=sev.get("high", 0),
+        medium_count=sev.get("medium", 0),
+        low_count=sev.get("low", 0),
+        bug_count=cat.get("bug", 0),
+        security_count=cat.get("security", 0),
+        performance_count=cat.get("performance", 0),
+        maintainability_count=cat.get("maintainability", 0),
+        duration_ms=duration_ms,
+        created_at=created_at or now,
+        completed_at=now,
+    )
+    db.add(record)
+
+    for finding in report.findings:
+        ml_pred = finding.ml_prediction
+        db.add(
+            FindingRecord(
+                id=f"{report.analysis_id[:8]}-{finding.finding_id}-{uuid.uuid4().hex[:6]}",
+                analysis_id=report.analysis_id,
+                agent_type=finding.agent_type,
+                finding_category=finding.category,
+                severity=finding.severity,
+                file_path=finding.file_path,
+                line_number=finding.line_number,
+                title=finding.title[:250],
+                description=finding.description,
+                recommendation=finding.recommendation,
+                confidence=finding.confidence,
+                confirmed_by_tool=finding.confirmed_by_tool,
+                tool_reference=finding.tool_reference,
+                citation_urls_json=json.dumps(finding.citation_urls),
+                ml_category=ml_pred.predicted_category if ml_pred else None,
+                ml_severity=ml_pred.predicted_severity if ml_pred else None,
+                ml_confidence=ml_pred.category_confidence if ml_pred else None,
+            )
+        )
+
+    report_payload = {
+        "mode": "ai",
+        "citations": report.citations,
+        "code_analysis": (
+            report.code_analysis.model_dump(mode="json") if report.code_analysis else None
+        ),
+        "verification_results": (
+            report.verification_results.model_dump(mode="json")
+            if report.verification_results
+            else None
+        ),
+    }
+    db.add(
+        AnalysisReportRecord(
+            analysis_id=report.analysis_id,
+            report_content=json.dumps(report_payload),
+        )
+    )
+    db.commit()
+
+
+def get_analysis_detail(db: Session, analysis_id: str) -> AnalysisDetailResponse | None:
+    """Fetch full persisted analysis details and findings by analysis_id."""
+    record = db.get(AnalysisRecord, analysis_id)
+    if record is None:
+        return None
+
+    extra: dict[str, Any] = {}
+    if record.report is not None and record.report.report_content:
+        try:
+            extra = json.loads(record.report.report_content)
+        except json.JSONDecodeError:
+            extra = {}
+
+    finding_rows = (
+        db.query(FindingRecord)
+        .filter(FindingRecord.analysis_id == analysis_id)
+        .order_by(FindingRecord.line_number.asc())
+        .all()
+    )
+    findings: list[PersistedFindingItem] = []
+    for row in finding_rows:
+        try:
+            urls = json.loads(row.citation_urls_json or "[]")
+        except json.JSONDecodeError:
+            urls = []
+        findings.append(
+            PersistedFindingItem(
+                id=row.id,
+                agent_type=row.agent_type,
+                finding_category=cast(FindingCategory, row.finding_category),
+                severity=cast(SeverityLevel, row.severity),
+                file_path=row.file_path,
+                line_number=row.line_number,
+                title=row.title,
+                description=row.description,
+                recommendation=row.recommendation,
+                confidence=row.confidence,
+                confirmed_by_tool=row.confirmed_by_tool,
+                tool_reference=row.tool_reference,
+                citation_urls=[str(u) for u in urls],
+                ml_category=row.ml_category,
+                ml_severity=row.ml_severity,
+                ml_confidence=row.ml_confidence,
+            )
+        )
+
+    return AnalysisDetailResponse(
+        analysis_id=record.id,
+        filename=record.filename,
+        programming_language=record.programming_language,
+        analysis_status=record.analysis_status,
+        overall_score=round(float(record.overall_score), 1),
+        summary=record.summary,
+        used_ai=record.used_ai,
+        total_findings=record.total_findings,
+        severity_counts={
+            "critical": record.critical_count,
+            "high": record.high_count,
+            "medium": record.medium_count,
+            "low": record.low_count,
+        },
+        category_counts={
+            "bug": record.bug_count,
+            "security": record.security_count,
+            "performance": record.performance_count,
+            "maintainability": record.maintainability_count,
+        },
+        duration_ms=round(float(record.duration_ms), 2),
+        created_at=record.created_at,
+        completed_at=record.completed_at,
+        findings=findings,
+        citations=[str(c) for c in extra.get("citations", [])],
+        code_analysis=extra.get("code_analysis"),
+        verification_results=extra.get("verification_results"),
+    )
+
+
+def list_history_and_dashboard(
+    db: Session,
+    *,
+    limit: int = 50,
+    search: str | None = None,
+    status: str | None = None,
+) -> HistoryResponse:
+    """Return dashboard KPI totals, chart series, and filtered analysis history."""
+    all_rows = db.query(AnalysisRecord).order_by(AnalysisRecord.created_at.desc()).all()
+
+    total_analyses = len(all_rows)
+    avg_score = (
+        round(sum(float(r.overall_score) for r in all_rows) / total_analyses, 1)
+        if total_analyses
+        else 0.0
+    )
+    sev_totals: dict[SeverityLevel, int] = {
+        "critical": sum(r.critical_count for r in all_rows),
+        "high": sum(r.high_count for r in all_rows),
+        "medium": sum(r.medium_count for r in all_rows),
+        "low": sum(r.low_count for r in all_rows),
+    }
+    cat_totals: dict[FindingCategory, int] = {
+        "bug": sum(r.bug_count for r in all_rows),
+        "security": sum(r.security_count for r in all_rows),
+        "performance": sum(r.performance_count for r in all_rows),
+        "maintainability": sum(r.maintainability_count for r in all_rows),
+    }
+
+    recent_for_trend = list(reversed(all_rows[:12]))
+    score_trend = [
+        {
+            "label": r.filename[:18],
+            "score": round(float(r.overall_score), 1),
+            "findings": r.total_findings,
+        }
+        for r in recent_for_trend
+    ]
+
+    dashboard = DashboardSummary(
+        total_analyses=total_analyses,
+        average_score=avg_score,
+        total_findings=sum(r.total_findings for r in all_rows),
+        bugs_identified=cat_totals["bug"],
+        security_findings=cat_totals["security"],
+        high_severity_findings=sev_totals["critical"] + sev_totals["high"],
+        severity_totals=sev_totals,
+        category_totals=cat_totals,
+        score_trend=score_trend,
+    )
+
+    filtered = all_rows
+    if search and search.strip():
+        needle = search.strip().lower()
+        filtered = [r for r in filtered if needle in r.filename.lower()]
+    if status and status.strip():
+        target_status = status.strip().lower()
+        filtered = [r for r in filtered if r.analysis_status.lower() == target_status]
+
+    items = [_record_to_history_item(r) for r in filtered[: max(1, min(limit, 200))]]
+    return HistoryResponse(dashboard=dashboard, items=items)
+
+
+def build_feature_inputs_for_response(response: AnalysisResponse) -> dict[str, FindingFeatureInput]:
+    """Build ML feature inputs keyed by NormalizedFinding.id for quick static scans."""
+    out: dict[str, FindingFeatureInput] = {}
+    for file_res in response.files:
+        for finding in file_res.findings:
+            out[finding.id] = FindingFeatureInput(
+                tool=finding.tool,
+                rule_id=finding.rule_id,
+                title=finding.title,
+                description=finding.description,
+                code_snippet=finding.code_snippet or "",
+                confirmed_by_tool=finding.confirmed_by_tool,
+            )
+    return out

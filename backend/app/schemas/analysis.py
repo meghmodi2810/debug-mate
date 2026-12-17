@@ -160,6 +160,10 @@ class CodeAnalyzeRequest(BaseModel):
         default=False,
         description="Run optional Semgrep security scan if installed.",
     )
+    mode: Literal["quick", "ai"] = Field(
+        default="quick",
+        description="'quick' runs deterministic tools only; 'ai' runs full 5-agent LangGraph.",
+    )
 
 
 class AnalysisResponse(BaseModel):

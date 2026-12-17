@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scan Code — Debug Mate</title>
+  <link rel="stylesheet" href="/vendor/bootstrap.min.css" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="navbar-host"></div>
+
+  <main class="container py-4" style="max-width: 900px;">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <div>
+        <h1 class="h4 fw-bold mb-1">Scan Python Code</h1>
+        <p class="text-secondary small mb-0">Paste code or upload files to get a plain-English report.</p>
+      </div>
+      <div class="dropdown">
+        <button class="btn btn-outline-secondary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown">
+          Try a Demo
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li><button class="dropdown-item demo-btn" data-demo="vulnerable" type="button">Security Issues Example</button></li>
+          <li><button class="dropdown-item demo-btn" data-demo="buggy" type="button">Common Bugs Example</button></li>
+          <li><button class="dropdown-item demo-btn" data-demo="clean" type="button">Clean Code Example</button></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="dm-card p-4">
+      <!-- Input mode tabs -->
+      <ul class="nav nav-pills mb-3 gap-2" role="tablist">
+        <li class="nav-item">
+          <button id="tabPasteBtn" class="nav-link active btn-sm" data-bs-toggle="pill" data-bs-target="#tabPaste" type="button">
+            Paste Code
+          </button>
+        </li>
+        <li class="nav-item">
+          <button id="tabUploadBtn" class="nav-link btn-sm" data-bs-toggle="pill" data-bs-target="#tabUpload" type="button">
+            Upload .py File(s)
+          </button>
+        </li>
+      </ul>
+
+      <div class="tab-content mb-3">
+        <!-- Paste Tab -->
+        <div class="tab-pane fade show active" id="tabPaste">
+          <div class="mb-2">
+            <label for="filenameInput" class="form-label small fw-medium mb-1">File Name</label>
+            <input id="filenameInput" type="text" class="form-control form-control-sm" value="my_script.py" />
+          </div>
+          <div>
+            <label for="codeInput" class="form-label small fw-medium mb-1">Python Code</label>
+            <textarea id="codeInput" rows="12" class="form-control dm-code-box p-3" placeholder="Paste your Python code here..."></textarea>
+          </div>
+        </div>
+
+        <!-- Upload Tab -->
+        <div class="tab-pane fade" id="tabUpload">
+          <div id="dropzone" class="dm-dropzone">
+            <div class="fw-semibold mb-1">Drop .py files here or click to browse</div>
+            <div class="small text-secondary">Up to 20 Python files, max 512 KB each</div>
+            <input id="fileInput" type="file" accept=".py" multiple class="d-none" />
+          </div>
+          <ul id="fileList" class="list-group list-group-flush mt-3 d-none"></ul>
+        </div>
+      </div>
+
+      <!-- Review Depth & Submit -->
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 pt-2 border-top">
+        <div class="d-flex align-items-center gap-3">
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="radio" name="scanMode" id="modeAi" value="ai" checked />
+            <label class="form-check-label small fw-medium" for="modeAi">
+              Full AI Review <span class="text-secondary">(5 Agents + Docs)</span>
+            </label>
+          </div>
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="radio" name="scanMode" id="modeQuick" value="quick" />
+            <label class="form-check-label small fw-medium" for="modeQuick">
+              Quick Scan <span class="text-secondary">(Instant checks only)</span>
+            </label>
+          </div>
+        </div>
+        <button id="runBtn" type="button" class="btn btn-primary px-4">Start Scan</button>
+      </div>
+
+      <!-- Progress / Error -->
+      <div id="progressBox" class="alert alert-info mt-3 mb-0 d-none">
+        <div class="d-flex align-items-center gap-2">
+          <div class="spinner-border spinner-border-sm" role="status"></div>
+          <span id="progressText" class="small fw-medium">Checking file safety...</span>
+        </div>
+      </div>
+      <div id="errorBox" class="alert alert-danger mt-3 mb-0 d-none small"></div>
+    </div>
+  </main>
+
+  <script src="/vendor/bootstrap.bundle.min.js"></script>
+  <script src="/js/app.js"></script>
+  <script>
+    DM.initNavbar("analyze");
+
+    const DEMOS = {
+      vulnerable: {
+        name: "demo_security.py",
+        code: 'import sqlite3\nimport hashlib\n\nAPI_KEY = "sk_live_hardcoded_demo_1234"\n\ndef get_user(db: str, username: str):\n    conn = sqlite3.connect(db)\n    cur = conn.cursor()\n    cur.execute(f"SELECT * FROM users WHERE name = \'{username}\'")\n    return cur.fetchall()\n\ndef hash_pw(pw: str) -> str:\n    return hashlib.md5(pw.encode()).hexdigest()\n',
+      },
+      buggy: {
+        name: "demo_bugs.py",
+        code: 'def add_task(task: str, tasks: list[str] = []) -> list[str]:\n    tasks.append(task)\n    return tasks\n\ndef parse_count(raw: str) -> int:\n    try:\n        return int(raw)\n    except:\n        return 0\n',
+      },
+      clean: {
+        name: "demo_clean.py",
+        code: '"""Clean discount calculator."""\n\n\ndef apply_discount(price: float, percent: float) -> float:\n    """Return price after applying a percentage discount."""\n    if price < 0 or percent < 0:\n        raise ValueError("Inputs must be non-negative")\n    return round(price * (1.0 - min(percent, 100.0) / 100.0), 2)\n',
+      },
+    };
+
+    let selectedFiles = [];
+
+    document.querySelectorAll(".demo-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const demo = DEMOS[btn.dataset.demo];
+        document.getElementById("filenameInput").value = demo.name;
+        document.getElementById("codeInput").value = demo.code;
+        bootstrap.Tab.getOrCreateInstance(document.getElementById("tabPasteBtn")).show();
+      });
+    });
+
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const fileList = document.getElementById("fileList");
+
+    function renderFileList() {
+      if (!selectedFiles.length) {
+        fileList.classList.add("d-none");
+        fileList.innerHTML = "";
+        return;
+      }
+      fileList.classList.remove("d-none");
+      fileList.innerHTML = selectedFiles.map((f) => `
+        <li class="list-group-item d-flex justify-content-between align-items-center px-0 small bg-transparent">
+          <span>${DM.escapeHtml(f.name)}</span>
+          <span class="text-secondary">${Math.max(1, Math.round(f.size / 1024))} KB</span>
+        </li>
+      `).join("");
+    }
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      selectedFiles = Array.from(e.dataTransfer.files || []);
+      renderFileList();
+    });
+    fileInput.addEventListener("change", () => {
+      selectedFiles = Array.from(fileInput.files || []);
+      renderFileList();
+    });
+
+    document.getElementById("runBtn").addEventListener("click", async () => {
+      const errBox = document.getElementById("errorBox");
+      const progBox = document.getElementById("progressBox");
+      const progText = document.getElementById("progressText");
+      const runBtn = document.getElementById("runBtn");
+      errBox.classList.add("d-none");
+
+      const mode = document.querySelector('input[name="scanMode"]:checked').value;
+      const isUploadTab = document.getElementById("tabUpload").classList.contains("active");
+
+      runBtn.disabled = true;
+      progBox.classList.remove("d-none");
+      progText.textContent = mode === "ai"
+        ? "Running safety checks, static tools, and 5 AI agents..."
+        : "Running quick static checks...";
+
+      try {
+        let data;
+        if (isUploadTab) {
+          if (!selectedFiles.length) throw new Error("Please select at least one .py file.");
+          const form = new FormData();
+          selectedFiles.forEach((f) => form.append("files", f));
+          form.append("mode", mode);
+          data = await DM.apiJson("/api/v1/analyze/file", { method: "POST", body: form });
+        } else {
+          const code = document.getElementById("codeInput").value;
+          const filename = document.getElementById("filenameInput").value.trim() || "submitted_code.py";
+          if (!code.trim()) throw new Error("Please paste Python code or pick a demo example.");
+          data = await DM.apiJson("/api/v1/analyze/code", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ code, filename, mode }),
+          });
+        }
+        progText.textContent = "Done! Opening your report...";
+        window.location.href = `/results.html?id=${encodeURIComponent(data.analysis_id)}`;
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove("d-none");
+        progBox.classList.add("d-none");
+        runBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

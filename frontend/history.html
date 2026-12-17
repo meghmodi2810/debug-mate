@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>History — Debug Mate</title>
+  <link rel="stylesheet" href="/vendor/bootstrap.min.css" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="navbar-host"></div>
+
+  <main class="container py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+      <div>
+        <h1 class="h4 fw-bold mb-1">Scan History</h1>
+        <p class="text-secondary small mb-0">Browse, open, or download PDF reports for past scans.</p>
+      </div>
+      <a href="/analyze.html" class="btn btn-primary btn-sm px-3">+ New Scan</a>
+    </div>
+
+    <div class="dm-card p-3 mb-3">
+      <div class="row g-2">
+        <div class="col-md-8">
+          <input id="searchBox" type="search" class="form-control form-control-sm" placeholder="Search by file name..." />
+        </div>
+        <div class="col-md-4">
+          <select id="statusFilter" class="form-select form-select-sm">
+            <option value="">All Statuses</option>
+            <option value="completed">Completed</option>
+            <option value="completed_with_warnings">Completed with Warnings</option>
+            <option value="failed">Failed</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div id="errorBox" class="alert alert-danger d-none small"></div>
+
+    <div class="dm-card p-3">
+      <div id="emptyState" class="text-center py-5 d-none text-secondary small">
+        No matching scans found.
+      </div>
+      <div id="tableWrap" class="table-responsive d-none">
+        <table class="table table-hover align-middle mb-0 small">
+          <thead>
+            <tr>
+              <th>File</th>
+              <th>Mode</th>
+              <th>Score</th>
+              <th>Issues</th>
+              <th>Summary</th>
+              <th>Date</th>
+              <th class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script src="/vendor/bootstrap.bundle.min.js"></script>
+  <script src="/js/app.js"></script>
+  <script>
+    DM.initNavbar("history");
+
+    async function loadHistory() {
+      const search = document.getElementById("searchBox").value.trim();
+      const status = document.getElementById("statusFilter").value;
+      const params = new URLSearchParams({ limit: "100" });
+      if (search) params.set("search", search);
+      if (status) params.set("status", status);
+
+      try {
+        const data = await DM.apiJson(`/api/v1/history?${params.toString()}`);
+        const empty = document.getElementById("emptyState");
+        const wrap = document.getElementById("tableWrap");
+        const tbody = document.getElementById("historyBody");
+
+        if (!data.items.length) {
+          empty.classList.remove("d-none");
+          wrap.classList.add("d-none");
+          return;
+        }
+        empty.classList.add("d-none");
+        wrap.classList.remove("d-none");
+
+        tbody.innerHTML = data.items.map((item) => {
+          const tone = DM.scoreTone(item.overall_score);
+          const shortSummary = item.summary.length > 75 ? item.summary.slice(0, 75) + "..." : item.summary;
+          return `
+            <tr>
+              <td class="fw-medium">${DM.escapeHtml(item.filename)}</td>
+              <td><span class="badge text-bg-light border text-dark">${item.used_ai ? "Full AI" : "Quick"}</span></td>
+              <td><span class="badge ${tone.cls}">${item.overall_score}</span></td>
+              <td>${item.total_findings}</td>
+              <td class="text-secondary">${DM.escapeHtml(shortSummary)}</td>
+              <td class="text-secondary">${DM.escapeHtml(DM.formatDate(item.created_at))}</td>
+              <td class="text-end text-nowrap">
+                <a href="/results.html?id=${encodeURIComponent(item.analysis_id)}" class="btn btn-sm btn-outline-primary py-0 px-2">View</a>
+                <a href="/api/v1/reports/${encodeURIComponent(item.analysis_id)}" class="btn btn-sm btn-outline-secondary py-0 px-2">PDF</a>
+                <button class="btn btn-sm btn-outline-danger py-0 px-2 del-btn" data-id="${DM.escapeHtml(item.analysis_id)}" type="button">Delete</button>
+              </td>
+            </tr>
+          `;
+        }).join("");
+
+        document.querySelectorAll(".del-btn").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            if (!confirm("Delete this saved scan?")) return;
+            await DM.apiJson(`/api/v1/analysis/${encodeURIComponent(btn.dataset.id)}`, { method: "DELETE" });
+            loadHistory();
+          });
+        });
+      } catch (err) {
+        const errBox = document.getElementById("errorBox");
+        errBox.textContent = err.message;
+        errBox.classList.remove("d-none");
+      }
+    }
+
+    document.getElementById("searchBox").addEventListener("input", loadHistory);
+    document.getElementById("statusFilter").addEventListener("change", loadHistory);
+    loadHistory();
+  </script>
+</body>
+</html>
