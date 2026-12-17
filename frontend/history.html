@@ -3,28 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>History — Debug Mate</title>
+  <title>Reports &amp; History — Debug Mate</title>
   <link rel="stylesheet" href="/vendor/bootstrap.min.css" />
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
-  <div id="navbar-host"></div>
+  <div id="shell-host"></div>
 
   <main class="container py-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-      <div>
-        <h1 class="h4 fw-bold mb-1">Scan History</h1>
-        <p class="text-secondary small mb-0">Browse, open, or download PDF reports for past scans.</p>
-      </div>
-      <a href="/analyze.html" class="btn btn-primary btn-sm px-3">+ New Scan</a>
-    </div>
-
-    <div class="dm-card p-3 mb-3">
-      <div class="row g-2">
-        <div class="col-md-8">
-          <input id="searchBox" type="search" class="form-control form-control-sm" placeholder="Search by file name..." />
+    <div class="dm-bento mb-3">
+      <div class="row g-2 align-items-center">
+        <div class="col-md-7">
+          <input id="searchBox" type="search" class="form-control form-control-sm" placeholder="Search scans by file name..." />
         </div>
-        <div class="col-md-4">
+        <div class="col-md-3">
           <select id="statusFilter" class="form-select form-select-sm">
             <option value="">All Statuses</option>
             <option value="completed">Completed</option>
@@ -32,18 +24,27 @@
             <option value="failed">Failed</option>
           </select>
         </div>
+        <div class="col-md-2 text-md-end">
+          <a href="/analyze.html" class="btn btn-dark btn-sm w-100">+ New Scan</a>
+        </div>
       </div>
     </div>
 
     <div id="errorBox" class="alert alert-danger d-none small"></div>
 
-    <div class="dm-card p-3">
+    <div class="dm-bento">
+      <div class="dm-bento-head">
+        <h2 class="dm-micro-title">Saved Scan History</h2>
+        <span id="countLabel" class="small text-secondary">0 scans</span>
+      </div>
+
       <div id="emptyState" class="text-center py-5 d-none text-secondary small">
         No matching scans found.
       </div>
+
       <div id="tableWrap" class="table-responsive d-none">
         <table class="table table-hover align-middle mb-0 small">
-          <thead>
+          <thead class="text-secondary">
             <tr>
               <th>File</th>
               <th>Mode</th>
@@ -63,7 +64,12 @@
   <script src="/vendor/bootstrap.bundle.min.js"></script>
   <script src="/js/app.js"></script>
   <script>
-    DM.initNavbar("history");
+    DM.initShell("history");
+
+    const urlSearch = new URLSearchParams(window.location.search).get("search");
+    if (urlSearch) {
+      document.getElementById("searchBox").value = urlSearch;
+    }
 
     async function loadHistory() {
       const search = document.getElementById("searchBox").value.trim();
@@ -74,6 +80,8 @@
 
       try {
         const data = await DM.apiJson(`/api/v1/history?${params.toString()}`);
+        document.getElementById("countLabel").textContent = `${data.items.length} scan(s)`;
+
         const empty = document.getElementById("emptyState");
         const wrap = document.getElementById("tableWrap");
         const tbody = document.getElementById("historyBody");
@@ -87,20 +95,20 @@
         wrap.classList.remove("d-none");
 
         tbody.innerHTML = data.items.map((item) => {
-          const tone = DM.scoreTone(item.overall_score);
-          const shortSummary = item.summary.length > 75 ? item.summary.slice(0, 75) + "..." : item.summary;
+          const tone = DM.scoreInfo(item.overall_score);
+          const shortSummary = item.summary.length > 70 ? item.summary.slice(0, 70) + "..." : item.summary;
           return `
             <tr>
-              <td class="fw-medium">${DM.escapeHtml(item.filename)}</td>
-              <td><span class="badge text-bg-light border text-dark">${item.used_ai ? "Full AI" : "Quick"}</span></td>
-              <td><span class="badge ${tone.cls}">${item.overall_score}</span></td>
+              <td class="fw-semibold">${DM.escapeHtml(item.filename)}</td>
+              <td><span class="badge bg-light text-dark border">${item.used_ai ? "Full AI" : "Quick"}</span></td>
+              <td><span class="badge ${tone.pill}">${item.overall_score}</span></td>
               <td>${item.total_findings}</td>
               <td class="text-secondary">${DM.escapeHtml(shortSummary)}</td>
               <td class="text-secondary">${DM.escapeHtml(DM.formatDate(item.created_at))}</td>
               <td class="text-end text-nowrap">
-                <a href="/results.html?id=${encodeURIComponent(item.analysis_id)}" class="btn btn-sm btn-outline-primary py-0 px-2">View</a>
-                <a href="/api/v1/reports/${encodeURIComponent(item.analysis_id)}" class="btn btn-sm btn-outline-secondary py-0 px-2">PDF</a>
-                <button class="btn btn-sm btn-outline-danger py-0 px-2 del-btn" data-id="${DM.escapeHtml(item.analysis_id)}" type="button">Delete</button>
+                <a href="/results.html?id=${encodeURIComponent(item.analysis_id)}" class="btn btn-outline-dark btn-sm py-0 px-2">Open</a>
+                <a href="/api/v1/reports/${encodeURIComponent(item.analysis_id)}" class="btn btn-outline-secondary btn-sm py-0 px-2">PDF</a>
+                <button class="btn btn-outline-danger btn-sm py-0 px-2 del-btn" data-id="${DM.escapeHtml(item.analysis_id)}" type="button">Delete</button>
               </td>
             </tr>
           `;

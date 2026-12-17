@@ -3,99 +3,159 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Overview — Debug Mate</title>
+  <title>High Level Summary — Debug Mate</title>
   <link rel="stylesheet" href="/vendor/bootstrap.min.css" />
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
-  <div id="navbar-host"></div>
+  <div id="shell-host"></div>
 
   <main class="container py-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-      <div>
-        <h1 class="h4 fw-bold mb-1">Overview</h1>
-        <p class="text-secondary small mb-0">Live summary of your code quality and safety scans.</p>
-      </div>
-      <div class="d-flex gap-2">
-        <button id="refreshBtn" class="btn btn-outline-secondary btn-sm" type="button">Refresh</button>
-        <a href="/analyze.html" class="btn btn-primary btn-sm px-3">+ Scan New Code</a>
-      </div>
-    </div>
+    <div id="errorBanner" class="alert alert-danger d-none small mb-3"></div>
 
-    <div id="errorBanner" class="alert alert-danger d-none"></div>
+    <!-- Row 1: 3 Clean Metric Cards -->
+    <div class="row g-3 mb-3">
+      <div class="col-md-4">
+        <div class="dm-bento">
+          <div class="dm-bento-head">
+            <h2 class="dm-micro-title">Total Scans Completed</h2>
+            <span class="dm-info-dot" data-bs-toggle="tooltip" title="Total code reviews saved in your database.">i</span>
+          </div>
+          <div id="kpiScans" class="dm-stat-num">0</div>
+          <div class="dm-stat-sub">Python Reviews</div>
+        </div>
+      </div>
 
-    <!-- KPI Cards -->
-    <div class="row g-3 mb-4">
-      <div class="col-6 col-lg-3">
-        <div class="dm-card p-3 h-100">
-          <div class="dm-kpi-label mb-1">Total Scans</div>
-          <div id="kpiScans" class="dm-kpi-value">-</div>
+      <div class="col-md-4">
+        <div class="dm-bento">
+          <div class="dm-bento-head">
+            <h2 class="dm-micro-title">Average Quality Score</h2>
+            <span class="dm-info-dot" data-bs-toggle="tooltip" title="Overall health score out of 100 across your scans. 85+ is healthy.">i</span>
+          </div>
+          <div id="kpiAvgScore" class="dm-stat-num">-</div>
+          <div class="dm-stat-sub">Out of 100</div>
         </div>
       </div>
-      <div class="col-6 col-lg-3">
-        <div class="dm-card p-3 h-100">
-          <div class="dm-kpi-label mb-1">Avg Quality Score</div>
-          <div id="kpiAvgScore" class="dm-kpi-value">-</div>
-        </div>
-      </div>
-      <div class="col-6 col-lg-3">
-        <div class="dm-card p-3 h-100">
-          <div class="dm-kpi-label mb-1">Security Risks</div>
-          <div id="kpiSecurity" class="dm-kpi-value text-danger">-</div>
-        </div>
-      </div>
-      <div class="col-6 col-lg-3">
-        <div class="dm-card p-3 h-100">
-          <div class="dm-kpi-label mb-1">Bugs & High-Risk</div>
-          <div id="kpiBugsHigh" class="dm-kpi-value text-warning">-</div>
+
+      <div class="col-md-4">
+        <div class="dm-bento">
+          <div class="dm-bento-head">
+            <h2 class="dm-micro-title">Avg Scan Duration</h2>
+            <span class="dm-info-dot" data-bs-toggle="tooltip" title="Average time taken to scan a file and build its report.">i</span>
+          </div>
+          <div id="kpiDuration" class="dm-stat-num">-</div>
+          <div class="dm-stat-sub">Seconds / Scan</div>
         </div>
       </div>
     </div>
 
-    <!-- Charts -->
-    <div class="row g-3 mb-4">
-      <div class="col-lg-5">
-        <div class="dm-card p-3 h-100">
-          <h2 class="h6 fw-semibold mb-3">Quality Score Trend</h2>
-          <div class="dm-chart-box"><canvas id="trendChart"></canvas></div>
+    <!-- Row 2: 3-Column Bento (Left Stack + Radar + Doughnut Ring) -->
+    <div class="row g-3 mb-3">
+      <div class="col-lg-4 d-flex flex-column gap-3">
+        <div class="dm-bento">
+          <div class="dm-bento-head">
+            <h2 class="dm-micro-title">Total Issues Found</h2>
+            <span class="dm-info-dot" data-bs-toggle="tooltip" title="Total bugs, security risks, and improvements detected across all scans.">i</span>
+          </div>
+          <div class="dm-split-stat">
+            <div>
+              <div id="kpiTotalIssues" class="dm-stat-num">0</div>
+              <div class="dm-stat-sub">Total</div>
+            </div>
+            <div class="dm-split-divider">
+              <div id="kpiUrgentIssues" class="dm-stat-num text-danger">0</div>
+              <div class="dm-stat-sub">Critical + High</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="dm-bento">
+          <div class="dm-bento-head">
+            <h2 class="dm-micro-title">Review Modes Used</h2>
+            <span class="dm-info-dot" data-bs-toggle="tooltip" title="Full AI runs all 5 AI agents + docs. Quick Scan runs local code tools only.">i</span>
+          </div>
+          <div class="dm-split-stat">
+            <div>
+              <div id="kpiAiCount" class="dm-stat-num">0</div>
+              <div class="dm-stat-sub">Full AI Team</div>
+            </div>
+            <div class="dm-split-divider">
+              <div id="kpiQuickCount" class="dm-stat-num">0</div>
+              <div class="dm-stat-sub">Quick Scans</div>
+            </div>
+          </div>
         </div>
       </div>
-      <div class="col-md-6 col-lg-3">
-        <div class="dm-card p-3 h-100">
-          <h2 class="h6 fw-semibold mb-3">Issues by Type</h2>
-          <div class="dm-chart-box"><canvas id="categoryChart"></canvas></div>
-        </div>
-      </div>
+
       <div class="col-md-6 col-lg-4">
-        <div class="dm-card p-3 h-100">
-          <h2 class="h6 fw-semibold mb-3">Issues by Urgency</h2>
-          <div class="dm-chart-box"><canvas id="severityChart"></canvas></div>
+        <div class="dm-bento">
+          <div class="dm-bento-head">
+            <h2 class="dm-micro-title">Severity Profile</h2>
+            <span class="dm-info-dot" data-bs-toggle="tooltip" title="Shape of how urgent your detected issues are across Critical, High, Medium, and Low.">i</span>
+          </div>
+          <div class="dm-chart-wrap"><canvas id="radarChart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="col-md-6 col-lg-4">
+        <div class="dm-bento">
+          <div class="dm-bento-head">
+            <h2 class="dm-micro-title">Issues by Severity</h2>
+            <span class="dm-info-dot" data-bs-toggle="tooltip" title="Share of issues split by urgency level.">i</span>
+          </div>
+          <div class="dm-chart-wrap"><canvas id="ringChart"></canvas></div>
         </div>
       </div>
     </div>
 
-    <!-- Recent Scans -->
-    <div class="dm-card p-3">
-      <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2 class="h6 fw-semibold mb-0">Recent Scans</h2>
-        <a href="/history.html" class="small text-decoration-none">View all &rarr;</a>
+    <!-- Row 3: 2-Column Bento (Horizontal Breakdown + Score Trend) -->
+    <div class="row g-3 mb-3">
+      <div class="col-lg-7">
+        <div class="dm-bento">
+          <div class="dm-bento-head">
+            <h2 class="dm-micro-title">Issues Breakdown by Category</h2>
+            <span class="dm-info-dot" data-bs-toggle="tooltip" title="Counts of issues grouped by plain-English problem type.">i</span>
+          </div>
+          <div id="breakdownBars" class="pt-2"></div>
+        </div>
       </div>
 
-      <div id="emptyState" class="text-center py-5 d-none">
-        <p class="text-secondary mb-3">No scans yet. Check your first Python file in seconds.</p>
-        <a href="/analyze.html" class="btn btn-primary btn-sm px-4">Scan Your First File</a>
+      <div class="col-lg-5">
+        <div class="dm-bento">
+          <div class="dm-bento-head">
+            <h2 class="dm-micro-title">Quality Score Trend</h2>
+            <span class="dm-info-dot" data-bs-toggle="tooltip" title="Quality scores across your latest scans (higher is healthier).">i</span>
+          </div>
+          <div class="dm-chart-wrap"><canvas id="trendChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Row 4: Clean Recent Scans Table -->
+    <div class="dm-bento">
+      <div class="dm-bento-head">
+        <h2 class="dm-micro-title">Recent Scans</h2>
+        <div class="d-flex align-items-center gap-2">
+          <button id="refreshBtn" class="btn btn-outline-secondary btn-sm py-0 px-2" type="button">Refresh</button>
+          <a href="/history.html" class="small text-decoration-none fw-medium">View all &rarr;</a>
+        </div>
+      </div>
+
+      <div id="emptyState" class="text-center py-4 d-none">
+        <p class="text-secondary small mb-3">No scans yet. Try scanning a demo or pasting your Python code.</p>
+        <a href="/analyze.html" class="btn btn-dark btn-sm px-4">Scan Your First File</a>
       </div>
 
       <div id="tableWrap" class="table-responsive d-none">
         <table class="table table-hover align-middle mb-0 small">
-          <thead>
+          <thead class="text-secondary">
             <tr>
               <th>File</th>
               <th>Mode</th>
               <th>Score</th>
               <th>Issues</th>
               <th>Date</th>
-              <th class="text-end">Actions</th>
+              <th class="text-end">Report</th>
             </tr>
           </thead>
           <tbody id="recentBody"></tbody>
@@ -108,22 +168,103 @@
   <script src="/vendor/chart.umd.min.js"></script>
   <script src="/js/app.js"></script>
   <script>
-    DM.initNavbar("dashboard");
-    let charts = {};
-    let lastData = null;
+    DM.initShell("dashboard");
 
-    function destroyCharts() {
+    let charts = {};
+
+    function clearCharts() {
       Object.values(charts).forEach((c) => c && c.destroy());
       charts = {};
     }
 
-    function renderCharts(dash) {
-      destroyCharts();
-      const colors = DM.chartColors();
+    function renderBreakdownBars(cat) {
+      const items = [
+        { label: "Bugs & Errors", count: cat.bug || 0, color: "#6366f1" },
+        { label: "Security Risks", count: cat.security || 0, color: "#10b981" },
+        { label: "Performance", count: cat.performance || 0, color: "#3b82f6" },
+        { label: "Maintainability", count: cat.maintainability || 0, color: "#f59e0b" },
+      ];
+      const maxVal = Math.max(1, ...items.map((x) => x.count));
 
-      const trendLabels = dash.score_trend.length ? dash.score_trend.map((x) => x.label) : ["No data"];
-      const trendScores = dash.score_trend.length ? dash.score_trend.map((x) => x.score) : [0];
+      document.getElementById("breakdownBars").innerHTML = items.map((item) => {
+        const pct = item.count === 0 ? 0 : Math.max(6, Math.round((item.count / maxVal) * 100));
+        return `
+          <div class="dm-bar-row">
+            <div class="dm-bar-label">${DM.escapeHtml(item.label)}</div>
+            <div class="dm-bar-track">
+              <div class="dm-bar-fill" style="width: ${pct}%; background-color: ${item.color};"></div>
+            </div>
+            <div class="dm-bar-count">${item.count}</div>
+          </div>
+        `;
+      }).join("");
+    }
 
+    function renderCharts(d) {
+      clearCharts();
+      const sev = d.severity_totals || {};
+
+      // 1. Clean Radar Chart (Severity Profile)
+      charts.radar = new Chart(document.getElementById("radarChart"), {
+        type: "radar",
+        data: {
+          labels: ["Critical", "High", "Medium", "Low"],
+          datasets: [{
+            label: "Issues",
+            data: [sev.critical || 0, sev.high || 0, sev.medium || 0, sev.low || 0],
+            backgroundColor: "rgba(16, 185, 129, 0.22)",
+            borderColor: "#10b981",
+            borderWidth: 2,
+            pointBackgroundColor: "#10b981",
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            r: {
+              beginAtZero: true,
+              ticks: { precision: 0, backdropColor: "transparent", color: "#64748b" },
+              grid: { color: "#e2e8f0" },
+              angleLines: { color: "#e2e8f0" },
+              pointLabels: { color: "#334155", font: { size: 11, weight: "500" } },
+            },
+          },
+        },
+      });
+
+      // 2. Clean Ring Chart (Issues by Severity)
+      const totalSev = (sev.critical || 0) + (sev.high || 0) + (sev.medium || 0) + (sev.low || 0);
+      charts.ring = new Chart(document.getElementById("ringChart"), {
+        type: "doughnut",
+        data: {
+          labels: ["Critical", "High", "Medium", "Low"],
+          datasets: [{
+            data: totalSev ? [sev.critical || 0, sev.high || 0, sev.medium || 0, sev.low || 0] : [0, 0, 0, 1],
+            backgroundColor: totalSev
+              ? ["#ef4444", "#f97316", "#6366f1", "#10b981"]
+              : ["#e2e8f0", "#e2e8f0", "#e2e8f0", "#e2e8f0"],
+            borderWidth: 2,
+            borderColor: "#ffffff",
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: "66%",
+          plugins: {
+            legend: {
+              position: "bottom",
+              labels: { color: "#475569", boxWidth: 10, usePointStyle: true, pointStyle: "circle" },
+            },
+          },
+        },
+      });
+
+      // 3. Quality Score Trend
+      const trendLabels = d.score_trend.length ? d.score_trend.map((x) => x.label) : ["No scans"];
+      const trendScores = d.score_trend.length ? d.score_trend.map((x) => x.score) : [0];
       charts.trend = new Chart(document.getElementById("trendChart"), {
         type: "line",
         data: {
@@ -131,10 +272,11 @@
           datasets: [{
             label: "Score",
             data: trendScores,
-            borderColor: "#2563eb",
-            backgroundColor: "rgba(37, 99, 235, 0.14)",
+            borderColor: "#6366f1",
+            backgroundColor: "rgba(99, 102, 241, 0.12)",
             fill: true,
-            tension: 0.3,
+            tension: 0.32,
+            pointRadius: 3,
           }],
         },
         options: {
@@ -142,48 +284,8 @@
           maintainAspectRatio: false,
           plugins: { legend: { display: false } },
           scales: {
-            y: { min: 0, max: 100, ticks: { color: colors.text }, grid: { color: colors.grid } },
-            x: { ticks: { color: colors.text }, grid: { display: false } },
-          },
-        },
-      });
-
-      const cat = dash.category_totals;
-      charts.cat = new Chart(document.getElementById("categoryChart"), {
-        type: "doughnut",
-        data: {
-          labels: ["Bugs", "Security", "Speed", "Cleanliness"],
-          datasets: [{
-            data: [cat.bug || 0, cat.security || 0, cat.performance || 0, cat.maintainability || 0],
-            backgroundColor: ["#f59e0b", "#dc2626", "#2563eb", "#10b981"],
-            borderWidth: 0,
-          }],
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: { legend: { position: "bottom", labels: { color: colors.text, boxWidth: 11 } } },
-        },
-      });
-
-      const sev = dash.severity_totals;
-      charts.sev = new Chart(document.getElementById("severityChart"), {
-        type: "bar",
-        data: {
-          labels: ["Critical", "High", "Medium", "Low"],
-          datasets: [{
-            data: [sev.critical || 0, sev.high || 0, sev.medium || 0, sev.low || 0],
-            backgroundColor: ["#dc2626", "#ea580c", "#d97706", "#2563eb"],
-            borderRadius: 6,
-          }],
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
-          scales: {
-            y: { beginAtZero: true, ticks: { precision: 0, color: colors.text }, grid: { color: colors.grid } },
-            x: { ticks: { color: colors.text }, grid: { display: false } },
+            y: { min: 0, max: 100, ticks: { color: "#64748b" }, grid: { color: "#f1f5f9" } },
+            x: { ticks: { color: "#64748b", maxRotation: 0 }, grid: { display: false } },
           },
         },
       });
@@ -194,14 +296,19 @@
       errBanner.classList.add("d-none");
       try {
         const data = await DM.apiJson("/api/v1/history?limit=8");
-        lastData = data;
         const d = data.dashboard;
 
         document.getElementById("kpiScans").textContent = d.total_analyses;
-        document.getElementById("kpiAvgScore").textContent = d.total_analyses ? `${d.average_score}/100` : "-";
-        document.getElementById("kpiSecurity").textContent = d.security_findings;
-        document.getElementById("kpiBugsHigh").textContent = `${d.bugs_identified} / ${d.high_severity_findings}`;
+        document.getElementById("kpiAvgScore").textContent = d.total_analyses ? d.average_score : "-";
+        document.getElementById("kpiDuration").textContent = d.total_analyses
+          ? (d.avg_duration_ms / 1000).toFixed(1)
+          : "-";
+        document.getElementById("kpiTotalIssues").textContent = d.total_findings;
+        document.getElementById("kpiUrgentIssues").textContent = d.high_severity_findings;
+        document.getElementById("kpiAiCount").textContent = d.ai_scans_count;
+        document.getElementById("kpiQuickCount").textContent = d.quick_scans_count;
 
+        renderBreakdownBars(d.category_totals || {});
         renderCharts(d);
 
         const empty = document.getElementById("emptyState");
@@ -215,17 +322,17 @@
           empty.classList.add("d-none");
           wrap.classList.remove("d-none");
           tbody.innerHTML = data.items.map((item) => {
-            const tone = DM.scoreTone(item.overall_score);
+            const tone = DM.scoreInfo(item.overall_score);
             return `
               <tr>
-                <td class="fw-medium">${DM.escapeHtml(item.filename)}</td>
-                <td><span class="badge text-bg-light border text-dark">${item.used_ai ? "Full AI" : "Quick"}</span></td>
-                <td><span class="badge ${tone.cls}">${item.overall_score}</span></td>
+                <td class="fw-semibold">${DM.escapeHtml(item.filename)}</td>
+                <td><span class="badge bg-light text-dark border">${item.used_ai ? "Full AI" : "Quick"}</span></td>
+                <td><span class="badge ${tone.pill}">${item.overall_score} / 100</span></td>
                 <td>${item.total_findings}</td>
                 <td class="text-secondary">${DM.escapeHtml(DM.formatDate(item.created_at))}</td>
-                <td class="text-end">
-                  <a href="/results.html?id=${encodeURIComponent(item.analysis_id)}" class="btn btn-sm btn-outline-primary py-0 px-2">View</a>
-                  <a href="/api/v1/reports/${encodeURIComponent(item.analysis_id)}" class="btn btn-sm btn-outline-secondary py-0 px-2">PDF</a>
+                <td class="text-end text-nowrap">
+                  <a href="/results.html?id=${encodeURIComponent(item.analysis_id)}" class="btn btn-outline-dark btn-sm py-0 px-2">Open</a>
+                  <a href="/api/v1/reports/${encodeURIComponent(item.analysis_id)}" class="btn btn-outline-secondary btn-sm py-0 px-2">PDF</a>
                 </td>
               </tr>
             `;
@@ -238,7 +345,6 @@
     }
 
     document.getElementById("refreshBtn").addEventListener("click", loadDashboard);
-    window.addEventListener("dm:theme-changed", () => { if (lastData) renderCharts(lastData.dashboard); });
     loadDashboard();
   </script>
 </body>

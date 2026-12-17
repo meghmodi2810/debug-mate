@@ -1,60 +1,68 @@
-/* Shared Debug Mate frontend utilities, theme switcher, and API helpers. */
+/* Shared light-mode Bento navigation, search shortcut, tooltips, and API helpers. */
 
 const DM = (() => {
-  const THEME_KEY = "debug-mate-theme";
+  function initShell(activePage) {
+    const shell = document.getElementById("shell-host");
+    if (!shell) return;
 
-  function getSavedTheme() {
-    const saved = localStorage.getItem(THEME_KEY);
-    if (saved === "dark" || saved === "light") return saved;
-    return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
-      ? "dark"
-      : "light";
-  }
-
-  function applyTheme(theme) {
-    document.documentElement.setAttribute("data-bs-theme", theme);
-    localStorage.setItem(THEME_KEY, theme);
-    const btn = document.getElementById("themeToggleBtn");
-    if (btn) {
-      btn.textContent = theme === "dark" ? "Light Mode" : "Dark Mode";
-    }
-    window.dispatchEvent(new CustomEvent("dm:theme-changed", { detail: { theme } }));
-  }
-
-  function initNavbar(activePage) {
-    const navHtml = `
-      <nav class="navbar navbar-expand-md dm-navbar py-2 sticky-top">
-        <div class="container">
-          <a class="dm-brand d-flex align-items-center gap-2 fs-5" href="/dashboard.html">
-            <span class="badge text-bg-primary rounded-2 px-2 py-1">DM</span>
+    shell.innerHTML = `
+      <header class="dm-topbar py-2">
+        <div class="container d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <a class="dm-brand" href="/dashboard.html">
+            <span class="dm-brand-mark">DM</span>
             <span>Debug Mate</span>
           </a>
-          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#dmNav">
-            <span class="navbar-toggler-icon"></span>
-          </button>
-          <div class="collapse navbar-collapse" id="dmNav">
-            <div class="navbar-nav ms-auto align-items-md-center gap-1 mt-2 mt-md-0">
-              <a class="dm-nav-link ${activePage === "dashboard" ? "active" : ""}" href="/dashboard.html">Overview</a>
-              <a class="dm-nav-link ${activePage === "analyze" ? "active" : ""}" href="/analyze.html">Scan Code</a>
-              <a class="dm-nav-link ${activePage === "history" ? "active" : ""}" href="/history.html">History</a>
-              <a class="dm-nav-link ${activePage === "settings" ? "active" : ""}" href="/settings.html">Settings</a>
-              <button id="themeToggleBtn" class="btn btn-sm btn-outline-secondary ms-md-2" type="button"></button>
-            </div>
+
+          <form id="globalSearchForm" class="dm-search-wrap d-none d-sm-block">
+            <input id="globalSearchInput" type="search" class="dm-search-input" placeholder="Search past scans..." />
+            <span class="dm-kbd">Ctrl K</span>
+          </form>
+
+          <div class="d-flex align-items-center gap-2">
+            <a href="/analyze.html" class="btn btn-dark btn-sm px-3 fw-medium">+ Scan Code</a>
+          </div>
+        </div>
+      </header>
+
+      <nav class="dm-tabs-bar">
+        <div class="container">
+          <div class="dm-tab-list">
+            <a class="dm-tab ${activePage === "dashboard" ? "active" : ""}" href="/dashboard.html">High level summary</a>
+            <a class="dm-tab ${activePage === "analyze" ? "active" : ""}" href="/analyze.html">Scan &amp; Analyze</a>
+            <a class="dm-tab ${activePage === "history" ? "active" : ""}" href="/history.html">Reports &amp; History</a>
+            <a class="dm-tab ${activePage === "settings" ? "active" : ""}" href="/settings.html">Settings</a>
           </div>
         </div>
       </nav>
     `;
-    const host = document.getElementById("navbar-host");
-    if (host) host.innerHTML = navHtml;
 
-    applyTheme(getSavedTheme());
-    const btn = document.getElementById("themeToggleBtn");
-    if (btn) {
-      btn.addEventListener("click", () => {
-        const next = document.documentElement.getAttribute("data-bs-theme") === "dark" ? "light" : "dark";
-        applyTheme(next);
+    // Global Ctrl+K / Cmd+K search focus
+    const searchInput = document.getElementById("globalSearchInput");
+    const searchForm = document.getElementById("globalSearchForm");
+    if (searchInput && searchForm) {
+      document.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+          e.preventDefault();
+          searchInput.focus();
+        }
+      });
+      searchForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const q = searchInput.value.trim();
+        window.location.href = q
+          ? `/history.html?search=${encodeURIComponent(q)}`
+          : "/history.html";
       });
     }
+
+    initTooltips();
+  }
+
+  function initTooltips() {
+    if (!window.bootstrap || !window.bootstrap.Tooltip) return;
+    document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((el) => {
+      window.bootstrap.Tooltip.getOrCreateInstance(el);
+    });
   }
 
   function escapeHtml(text) {
@@ -65,8 +73,7 @@ const DM = (() => {
 
   function formatDate(isoStr) {
     if (!isoStr) return "-";
-    const d = new Date(isoStr);
-    return d.toLocaleString(undefined, {
+    return new Date(isoStr).toLocaleString(undefined, {
       month: "short",
       day: "numeric",
       hour: "2-digit",
@@ -74,34 +81,26 @@ const DM = (() => {
     });
   }
 
-  function scoreTone(score) {
-    if (score >= 85) return { cls: "text-bg-success", label: "Healthy" };
-    if (score >= 60) return { cls: "text-bg-warning", label: "Needs Attention" };
-    return { cls: "text-bg-danger", label: "High Risk" };
+  function scoreInfo(score) {
+    if (score >= 85) return { cls: "text-success", pill: "bg-success-subtle text-success border border-success-subtle", label: "Healthy" };
+    if (score >= 60) return { cls: "text-warning", pill: "bg-warning-subtle text-warning-emphasis border border-warning-subtle", label: "Needs Attention" };
+    return { cls: "text-danger", pill: "bg-danger-subtle text-danger border border-danger-subtle", label: "High Risk" };
   }
 
   function severityBadge(sev) {
     const key = (sev || "low").toLowerCase();
     const label = key.charAt(0).toUpperCase() + key.slice(1);
-    return `<span class="badge dm-badge-${escapeHtml(key)}">${escapeHtml(label)}</span>`;
+    return `<span class="badge dm-sev-${escapeHtml(key)} fw-semibold">${escapeHtml(label)}</span>`;
   }
 
   function categoryLabel(cat) {
     const map = {
-      bug: "Bug / Error",
-      security: "Security",
-      performance: "Speed",
-      maintainability: "Cleanliness",
+      bug: "Bug / Defect",
+      security: "Security Risk",
+      performance: "Performance",
+      maintainability: "Maintainability",
     };
     return map[cat] || cat;
-  }
-
-  function chartColors() {
-    const dark = document.documentElement.getAttribute("data-bs-theme") === "dark";
-    return {
-      text: dark ? "#cbd5e1" : "#475569",
-      grid: dark ? "rgba(148, 163, 184, 0.14)" : "rgba(15, 23, 42, 0.08)",
-    };
   }
 
   async function apiJson(url, options = {}) {
@@ -114,13 +113,13 @@ const DM = (() => {
   }
 
   return {
-    initNavbar,
+    initShell,
+    initTooltips,
     escapeHtml,
     formatDate,
-    scoreTone,
+    scoreInfo,
     severityBadge,
     categoryLabel,
-    chartColors,
     apiJson,
   };
 })();

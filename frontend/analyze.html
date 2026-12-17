@@ -3,64 +3,59 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Scan Code — Debug Mate</title>
+  <title>Scan &amp; Analyze — Debug Mate</title>
   <link rel="stylesheet" href="/vendor/bootstrap.min.css" />
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
-  <div id="navbar-host"></div>
+  <div id="shell-host"></div>
 
-  <main class="container py-4" style="max-width: 900px;">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-      <div>
-        <h1 class="h4 fw-bold mb-1">Scan Python Code</h1>
-        <p class="text-secondary small mb-0">Paste code or upload files to get a plain-English report.</p>
+  <main class="container py-4" style="max-width: 920px;">
+    <div class="dm-bento p-4">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+          <h2 class="dm-micro-title mb-1">Submit Python Code for Review</h2>
+          <div class="small text-secondary">Paste code or upload files—get a plain-English report and PDF.</div>
+        </div>
+        <div class="d-flex flex-wrap gap-1">
+          <button class="btn btn-outline-secondary btn-sm demo-btn" data-demo="vulnerable" type="button">Demo: Security</button>
+          <button class="btn btn-outline-secondary btn-sm demo-btn" data-demo="buggy" type="button">Demo: Bugs</button>
+          <button class="btn btn-outline-secondary btn-sm demo-btn" data-demo="clean" type="button">Demo: Clean</button>
+        </div>
       </div>
-      <div class="dropdown">
-        <button class="btn btn-outline-secondary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown">
-          Try a Demo
-        </button>
-        <ul class="dropdown-menu dropdown-menu-end">
-          <li><button class="dropdown-item demo-btn" data-demo="vulnerable" type="button">Security Issues Example</button></li>
-          <li><button class="dropdown-item demo-btn" data-demo="buggy" type="button">Common Bugs Example</button></li>
-          <li><button class="dropdown-item demo-btn" data-demo="clean" type="button">Clean Code Example</button></li>
-        </ul>
-      </div>
-    </div>
 
-    <div class="dm-card p-4">
-      <!-- Input mode tabs -->
-      <ul class="nav nav-pills mb-3 gap-2" role="tablist">
+      <!-- Mode Tabs -->
+      <ul class="nav nav-tabs mb-3" role="tablist">
         <li class="nav-item">
-          <button id="tabPasteBtn" class="nav-link active btn-sm" data-bs-toggle="pill" data-bs-target="#tabPaste" type="button">
+          <button id="tabPasteBtn" class="nav-link active small fw-medium" data-bs-toggle="tab" data-bs-target="#tabPaste" type="button">
             Paste Code
           </button>
         </li>
         <li class="nav-item">
-          <button id="tabUploadBtn" class="nav-link btn-sm" data-bs-toggle="pill" data-bs-target="#tabUpload" type="button">
+          <button id="tabUploadBtn" class="nav-link small fw-medium" data-bs-toggle="tab" data-bs-target="#tabUpload" type="button">
             Upload .py File(s)
           </button>
         </li>
       </ul>
 
       <div class="tab-content mb-3">
-        <!-- Paste Tab -->
         <div class="tab-pane fade show active" id="tabPaste">
-          <div class="mb-2">
-            <label for="filenameInput" class="form-label small fw-medium mb-1">File Name</label>
-            <input id="filenameInput" type="text" class="form-control form-control-sm" value="my_script.py" />
+          <div class="row g-2 mb-2 align-items-center">
+            <div class="col-sm-6">
+              <label for="filenameInput" class="form-label dm-micro-title mb-1">File Name</label>
+              <input id="filenameInput" type="text" class="form-control form-control-sm" value="my_script.py" />
+            </div>
+            <div class="col-sm-6 text-sm-end pt-sm-3">
+              <span id="lineCounter" class="small text-secondary">0 lines</span>
+            </div>
           </div>
-          <div>
-            <label for="codeInput" class="form-label small fw-medium mb-1">Python Code</label>
-            <textarea id="codeInput" rows="12" class="form-control dm-code-box p-3" placeholder="Paste your Python code here..."></textarea>
-          </div>
+          <textarea id="codeInput" rows="12" class="form-control dm-code-box p-3" placeholder="Paste your Python code here (or click a Demo button above)..."></textarea>
         </div>
 
-        <!-- Upload Tab -->
         <div class="tab-pane fade" id="tabUpload">
           <div id="dropzone" class="dm-dropzone">
             <div class="fw-semibold mb-1">Drop .py files here or click to browse</div>
-            <div class="small text-secondary">Up to 20 Python files, max 512 KB each</div>
+            <div class="small text-secondary">Supports up to 20 Python files (max 512 KB each)</div>
             <input id="fileInput" type="file" accept=".py" multiple class="d-none" />
           </div>
           <ul id="fileList" class="list-group list-group-flush mt-3 d-none"></ul>
@@ -68,31 +63,38 @@
       </div>
 
       <!-- Review Depth & Submit -->
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 pt-2 border-top">
-        <div class="d-flex align-items-center gap-3">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 pt-3 border-top">
+        <div class="d-flex flex-wrap align-items-center gap-3">
           <div class="form-check mb-0">
             <input class="form-check-input" type="radio" name="scanMode" id="modeAi" value="ai" checked />
             <label class="form-check-label small fw-medium" for="modeAi">
-              Full AI Review <span class="text-secondary">(5 Agents + Docs)</span>
+              Full AI Team Review <span class="text-secondary">(5 Agents + Docs + ML)</span>
             </label>
           </div>
           <div class="form-check mb-0">
             <input class="form-check-input" type="radio" name="scanMode" id="modeQuick" value="quick" />
             <label class="form-check-label small fw-medium" for="modeQuick">
-              Quick Scan <span class="text-secondary">(Instant checks only)</span>
+              Quick Check <span class="text-secondary">(Instant local tools only)</span>
             </label>
           </div>
         </div>
-        <button id="runBtn" type="button" class="btn btn-primary px-4">Start Scan</button>
+        <button id="runBtn" type="button" class="btn btn-dark px-4 fw-medium">Run Scan</button>
       </div>
 
-      <!-- Progress / Error -->
-      <div id="progressBox" class="alert alert-info mt-3 mb-0 d-none">
-        <div class="d-flex align-items-center gap-2">
-          <div class="spinner-border spinner-border-sm" role="status"></div>
-          <span id="progressText" class="small fw-medium">Checking file safety...</span>
+      <!-- Live Pipeline Progress -->
+      <div id="progressBox" class="mt-3 pt-3 border-top d-none">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+          <span id="step1" class="dm-step-pill active">1. Safety Check</span>
+          <span id="step2" class="dm-step-pill">2. Code Tools</span>
+          <span id="step3" class="dm-step-pill">3. AI Agents &amp; Docs</span>
+          <span id="step4" class="dm-step-pill">4. Save &amp; Report</span>
+        </div>
+        <div class="d-flex align-items-center gap-2 small text-secondary">
+          <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
+          <span id="progressText">Validating input safety...</span>
         </div>
       </div>
+
       <div id="errorBox" class="alert alert-danger mt-3 mb-0 d-none small"></div>
     </div>
   </main>
@@ -100,7 +102,7 @@
   <script src="/vendor/bootstrap.bundle.min.js"></script>
   <script src="/js/app.js"></script>
   <script>
-    DM.initNavbar("analyze");
+    DM.initShell("analyze");
 
     const DEMOS = {
       vulnerable: {
@@ -117,17 +119,26 @@
       },
     };
 
-    let selectedFiles = [];
+    const codeInput = document.getElementById("codeInput");
+    const lineCounter = document.getElementById("lineCounter");
+    function updateLines() {
+      const val = codeInput.value;
+      const count = val ? val.split(/\r\n|\r|\n/).length : 0;
+      lineCounter.textContent = `${count} line${count === 1 ? "" : "s"}`;
+    }
+    codeInput.addEventListener("input", updateLines);
 
     document.querySelectorAll(".demo-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const demo = DEMOS[btn.dataset.demo];
         document.getElementById("filenameInput").value = demo.name;
-        document.getElementById("codeInput").value = demo.code;
+        codeInput.value = demo.code;
+        updateLines();
         bootstrap.Tab.getOrCreateInstance(document.getElementById("tabPasteBtn")).show();
       });
     });
 
+    let selectedFiles = [];
     const dropzone = document.getElementById("dropzone");
     const fileInput = document.getElementById("fileInput");
     const fileList = document.getElementById("fileList");
@@ -140,7 +151,7 @@
       }
       fileList.classList.remove("d-none");
       fileList.innerHTML = selectedFiles.map((f) => `
-        <li class="list-group-item d-flex justify-content-between align-items-center px-0 small bg-transparent">
+        <li class="list-group-item d-flex justify-content-between align-items-center px-0 small">
           <span>${DM.escapeHtml(f.name)}</span>
           <span class="text-secondary">${Math.max(1, Math.round(f.size / 1024))} KB</span>
         </li>
@@ -161,10 +172,19 @@
       renderFileList();
     });
 
+    function setStep(stepIdx, text) {
+      for (let i = 1; i <= 4; i++) {
+        const el = document.getElementById(`step${i}`);
+        el.classList.remove("active", "done");
+        if (i < stepIdx) el.classList.add("done");
+        else if (i === stepIdx) el.classList.add("active");
+      }
+      document.getElementById("progressText").textContent = text;
+    }
+
     document.getElementById("runBtn").addEventListener("click", async () => {
       const errBox = document.getElementById("errorBox");
       const progBox = document.getElementById("progressBox");
-      const progText = document.getElementById("progressText");
       const runBtn = document.getElementById("runBtn");
       errBox.classList.add("d-none");
 
@@ -173,9 +193,12 @@
 
       runBtn.disabled = true;
       progBox.classList.remove("d-none");
-      progText.textContent = mode === "ai"
-        ? "Running safety checks, static tools, and 5 AI agents..."
-        : "Running quick static checks...";
+      setStep(1, "Checking file safety and size limits...");
+
+      const t1 = setTimeout(() => setStep(2, "Running AST parser, Ruff, Pylint, Bandit, and Radon..."), 500);
+      const t2 = setTimeout(() => {
+        if (mode === "ai") setStep(3, "Running 5 LangGraph AI agents + RAG docs + ML check...");
+      }, 1800);
 
       try {
         let data;
@@ -186,18 +209,22 @@
           form.append("mode", mode);
           data = await DM.apiJson("/api/v1/analyze/file", { method: "POST", body: form });
         } else {
-          const code = document.getElementById("codeInput").value;
+          const code = codeInput.value;
           const filename = document.getElementById("filenameInput").value.trim() || "submitted_code.py";
-          if (!code.trim()) throw new Error("Please paste Python code or pick a demo example.");
+          if (!code.trim()) throw new Error("Please paste Python code or click one of the Demo buttons.");
           data = await DM.apiJson("/api/v1/analyze/code", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ code, filename, mode }),
           });
         }
-        progText.textContent = "Done! Opening your report...";
+        clearTimeout(t1);
+        clearTimeout(t2);
+        setStep(4, "Saved! Opening your report...");
         window.location.href = `/results.html?id=${encodeURIComponent(data.analysis_id)}`;
       } catch (err) {
+        clearTimeout(t1);
+        clearTimeout(t2);
         errBox.textContent = err.message;
         errBox.classList.remove("d-none");
         progBox.classList.add("d-none");

@@ -49,6 +49,9 @@ def test_persisted_analysis_history_pdf_and_delete_flow(tmp_path: Path) -> None:
         assert hist_resp.status_code == 200
         hist = hist_resp.json()
         assert hist["dashboard"]["total_analyses"] == 1
+        assert hist["dashboard"]["quick_scans_count"] == 1
+        assert hist["dashboard"]["ai_scans_count"] == 0
+        assert hist["dashboard"]["avg_duration_ms"] >= 0.0
         assert hist["dashboard"]["security_findings"] >= 1
         assert len(hist["items"]) == 1
         assert hist["items"][0]["analysis_id"] == analysis_id

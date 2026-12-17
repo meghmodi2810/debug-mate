@@ -296,6 +296,13 @@ def list_history_and_dashboard(
     all_rows = db.query(AnalysisRecord).order_by(AnalysisRecord.created_at.desc()).all()
 
     total_analyses = len(all_rows)
+    ai_scans_count = sum(1 for r in all_rows if r.used_ai)
+    quick_scans_count = total_analyses - ai_scans_count
+    avg_duration_ms = (
+        round(sum(float(r.duration_ms) for r in all_rows) / total_analyses, 1)
+        if total_analyses
+        else 0.0
+    )
     avg_score = (
         round(sum(float(r.overall_score) for r in all_rows) / total_analyses, 1)
         if total_analyses
@@ -326,6 +333,9 @@ def list_history_and_dashboard(
 
     dashboard = DashboardSummary(
         total_analyses=total_analyses,
+        ai_scans_count=ai_scans_count,
+        quick_scans_count=quick_scans_count,
+        avg_duration_ms=avg_duration_ms,
         average_score=avg_score,
         total_findings=sum(r.total_findings for r in all_rows),
         bugs_identified=cat_totals["bug"],

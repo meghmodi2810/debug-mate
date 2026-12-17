@@ -74,6 +74,9 @@ class DashboardSummary(BaseModel):
     """Aggregated statistics and chart series computed across persisted analyses."""
 
     total_analyses: int = Field(ge=0)
+    ai_scans_count: int = Field(default=0, ge=0)
+    quick_scans_count: int = Field(default=0, ge=0)
+    avg_duration_ms: float = Field(default=0.0, ge=0.0)
     average_score: float = Field(ge=0.0, le=100.0)
     total_findings: int = Field(ge=0)
     bugs_identified: int = Field(ge=0)
