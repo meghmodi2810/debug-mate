@@ -1,0 +1,49 @@
+# Local & Staging Docker Compose Stack for Debug Mate
+# Usage: docker compose -f deployment/docker-compose.yml up --build
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: debug-mate-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-debug_mate}
+    ports:
+      - "5432:5432"
+    volumes:
+      - debug_mate_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-debug_mate}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    container_name: debug-mate-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-debug_mate}
+      CHROMA_PERSIST_DIR: /app/chroma_db
+      MLFLOW_TRACKING_URI: /app/mlruns
+    ports:
+      - "8000:8000"
+    volumes:
+      - debug_mate_chroma:/app/chroma_db
+      - debug_mate_mlruns:/app/mlruns
+
+volumes:
+  debug_mate_pgdata:
+  debug_mate_chroma:
+  debug_mate_mlruns:

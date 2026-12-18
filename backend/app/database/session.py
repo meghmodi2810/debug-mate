@@ -18,13 +18,24 @@ _session_factory: sessionmaker[Session] | None = None
 _active_backend: str = "unknown"
 
 
+def normalize_database_url(url: str) -> str:
+    """Normalize Postgres/SQLite URLs so psycopg v3 is used even if cloud URI omits driver."""
+    cleaned = url.strip()
+    if cleaned.startswith("postgres://"):
+        return "postgresql+psycopg://" + cleaned[len("postgres://") :]
+    if cleaned.startswith("postgresql://"):
+        return "postgresql+psycopg://" + cleaned[len("postgresql://") :]
+    return cleaned
+
+
 def _make_engine(url: str) -> Engine:
-    if url.startswith("sqlite"):
-        return create_engine(url, connect_args={"check_same_thread": False}, future=True)
+    normalized = normalize_database_url(url)
+    if normalized.startswith("sqlite"):
+        return create_engine(normalized, connect_args={"check_same_thread": False}, future=True)
     return create_engine(
-        url,
+        normalized,
         pool_pre_ping=True,
-        connect_args={"connect_timeout": 3},
+        connect_args={"connect_timeout": 5},
         future=True,
     )
 
@@ -37,7 +48,7 @@ def init_database(
     """Initialize SQLAlchemy engine, test connection, create tables, and seed defaults."""
     global _engine, _session_factory, _active_backend
     cfg = settings or get_settings()
-    target_url = database_url or cfg.database_url
+    target_url = normalize_database_url(database_url or cfg.database_url)
 
     engine = _make_engine(target_url)
     backend_label = "postgresql" if target_url.startswith("postgresql") else "sqlite"

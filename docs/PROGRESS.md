@@ -57,9 +57,9 @@
 - [x] Build ChatGPT-inspired dark/light conversational UI (`frontend/index.html`, `css/styles.css`, `js/app.js`, `api.js`, `report.js`, `highlight.js`) with GitHub repository primary input, `.py`/`.zip` drag-and-drop, syntax-highlighted code editor, live SSE pipeline streaming, Chart.js inline reports, follow-up Q&A (`POST /api/v1/analysis/{id}/chat`), rename/delete sidebar history, and local vendored assets (`frontend/vendor/`) (`backend/tests/test_chatgpt_redesign.py`)
 
 ## Phase 8: Testing, Docker & CI/CD (Days 21–23)
-- [ ] Complete unit, integration, and AI evaluation test suites
-- [ ] Create `backend/Dockerfile` (non-root Python slim) & `deployment/docker-compose.yml`
-- [ ] Configure GitHub Actions CI workflow (`deployment/github-actions/`)
+- [x] Complete unit, integration, and AI evaluation test suites (`backend/tests/conftest.py`, `test_phase8_readiness.py` + DB isolation)
+- [x] Create `backend/Dockerfile` (non-root Python slim) & `deployment/docker-compose.yml` (+ `.dockerignore`)
+- [x] Configure GitHub Actions CI workflow (`deployment/github-actions/ci.yml` & `.github/workflows/ci.yml`)
 
 ## Phase 9: AWS Deployment & Monitoring (Days 24–27)
 - [ ] Configure IAM, VPC/networking, ALB, Secrets Manager, S3, RDS PostgreSQL

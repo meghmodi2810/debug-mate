@@ -6,6 +6,7 @@ from alembic import context
 from app.core.config import get_settings
 from app.database import models  # noqa: F401
 from app.database.base import Base
+from app.database.session import normalize_database_url
 from sqlalchemy import engine_from_config, pool
 
 config = context.config
@@ -13,7 +14,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 settings = get_settings()
-config.set_main_option("sqlalchemy.url", settings.database_url)
+config.set_main_option("sqlalchemy.url", normalize_database_url(settings.database_url))
 target_metadata = Base.metadata
 
 
