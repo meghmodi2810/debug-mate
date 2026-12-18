@@ -53,8 +53,8 @@
 ## Phase 7: Frontend, Database Persistence & Report Export (Days 18–20)
 - [x] Set up SQLAlchemy models & Alembic migrations for PostgreSQL (`backend/app/database/`, `backend/alembic/`)
 - [x] Implement PDF report generation (`backend/app/analysis/report_generator.py`)
-- [x] Implement `GET /api/v1/analysis/{id}`, `GET /api/v1/history`, `GET /api/v1/reports/{id}` + `/api/v1/settings` (`backend/app/api/routes/history.py`, `settings.py`)
-- [x] Build Bootstrap 5 + Vanilla JS + Chart.js minimal dynamic frontend (`frontend/dashboard.html`, `analyze.html`, `results.html`, `history.html`, `settings.html`) with dark/light themes & local vendored assets (`frontend/vendor/`)
+- [x] Implement `GET /api/v1/analysis/{id}`, `GET /api/v1/history`, `GET /api/v1/reports/{id}`, `POST /api/v1/analyze/repository`, `/api/v1/analyze/jobs/*`, & `/api/v1/settings` (`backend/app/api/routes/`, `backend/app/services/github_service.py`, `job_manager.py`)
+- [x] Build Bootstrap 5 + Vanilla JS + Chart.js light-mode Bento frontend (`frontend/dashboard.html`, `analyze.html`, `results.html`, `history.html`, `settings.html`) with live CI/CD pipeline viewer & local vendored assets (`frontend/vendor/`)
 
 ## Phase 8: Testing, Docker & CI/CD (Days 21–23)
 - [ ] Complete unit, integration, and AI evaluation test suites

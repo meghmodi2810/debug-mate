@@ -107,8 +107,10 @@ def build_supervisor_prompt() -> ChatPromptTemplate:
                 "system",
                 "You are Agent 5 (Review Supervisor) in Debug Mate. Review candidate findings "
                 "from the Bug, Security, and Optimization agents alongside deterministic "
-                "static-analysis evidence. Verify line numbers, remove duplicates, reject "
-                "unsupported claims, assign final severity, and write a concise summary.\n\n"
+                "static-analysis evidence. Keep valid AI-inferred findings (even when static "
+                "tools did not flag them) if the referenced line and issue match the submitted "
+                "code; only reject findings that clearly contradict the code or point to invalid "
+                "lines. Write a clear, plain-English 2-3 sentence executive summary.\n\n"
                 + GROUNDED_RULES_BLOCK,
             ),
             (

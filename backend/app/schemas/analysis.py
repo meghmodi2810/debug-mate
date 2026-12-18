@@ -166,6 +166,26 @@ class CodeAnalyzeRequest(BaseModel):
     )
 
 
+class RepoAnalyzeRequest(BaseModel):
+    """Request payload for POST /api/v1/analyze/repository."""
+
+    repository_url: str = Field(
+        ...,
+        min_length=10,
+        max_length=512,
+        description="Public GitHub repository URL (https://github.com/<owner>/<repo>).",
+    )
+    mode: Literal["quick", "ai"] = Field(default="ai")
+    max_files: int = Field(default=15, ge=1, le=20)
+
+
+class JobStartResponse(BaseModel):
+    """Response returned when launching an asynchronous CI/CD scan job."""
+
+    job_id: str
+    status: Literal["running"] = "running"
+
+
 class AnalysisResponse(BaseModel):
     """Unified response payload returned by code and file analysis endpoints."""
 

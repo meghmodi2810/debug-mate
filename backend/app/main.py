@@ -1,5 +1,7 @@
 """FastAPI application entry point for Debug Mate."""
 
+import asyncio
+import os
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -22,9 +24,25 @@ logger = get_logger(__name__)
 FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
 
 
+def _warmup_runtime_models() -> None:
+    """Pre-load RAG embeddings, Chroma knowledge base, and MLflow classifier in background."""
+    try:
+        from app.ml.predict import FindingClassifierPredictor
+        from app.rag.retrieval import DocumentationRetriever
+
+        DocumentationRetriever().ensure_populated()
+        try:
+            FindingClassifierPredictor()._get_loaded_model()
+        except Exception:
+            pass
+        logger.info("runtime_models_warmed_up")
+    except Exception as exc:
+        logger.warning("runtime_model_warmup_skipped", error=str(exc))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Initialize application state, database tables, and logging on startup."""
+    """Initialize application state, database tables, and background model warmup."""
     settings = get_settings()
     configure_logging(
         log_level=settings.log_level,
@@ -34,6 +52,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.started_at = time.monotonic()
     app.state.total_requests = 0
     app.state.total_analyses = 0
+
+    warmup_task: asyncio.Task[None] | None = None
+    if os.getenv("PYTEST_CURRENT_TEST") is None:
+        warmup_task = asyncio.create_task(asyncio.to_thread(_warmup_runtime_models))
+
     logger.info(
         "application_started",
         app_name=settings.app_name,
@@ -42,6 +65,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         database_backend=db_backend,
     )
     yield
+    if warmup_task is not None and not warmup_task.done():
+        warmup_task.cancel()
     logger.info("application_shutdown", app_name=settings.app_name)
 
 

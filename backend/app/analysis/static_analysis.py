@@ -32,6 +32,24 @@ SEVERITY_ORDER: dict[SeverityLevel, int] = {
 }
 
 CRITICAL_BANDIT_RULES = frozenset({"B102", "B301", "B307", "B602", "B605", "B608"})
+HIGH_BANDIT_RULES = frozenset({"B105", "B106", "B107", "B324", "B501", "B506"})
+BANDIT_FRIENDLY_TITLES: dict[str, str] = {
+    "B101": "Assert statement in production code",
+    "B102": "Unsafe exec() dynamic execution",
+    "B105": "Hardcoded secret or password string",
+    "B106": "Hardcoded password in function call",
+    "B107": "Hardcoded default password parameter",
+    "B301": "Unsafe pickle deserialization",
+    "B307": "Unsafe eval() dynamic execution",
+    "B324": "Weak cryptographic hash (MD5/SHA-1)",
+    "B403": "Import of insecure pickle module",
+    "B404": "Import of subprocess module",
+    "B501": "TLS certificate verification disabled",
+    "B506": "Unsafe yaml.load() without SafeLoader",
+    "B602": "Command injection risk (shell=True)",
+    "B605": "Command injection via os.system/shell",
+    "B608": "SQL injection via string formatting",
+}
 HIGH_RUFF_RULES = frozenset({"E999", "F821", "F822", "F823", "B006", "B008", "B012"})
 PYLINT_BUG_SYMBOLS = frozenset(
     {
@@ -230,8 +248,10 @@ def _map_bandit_severity(rule_id: str, raw_sev: str, raw_conf: str) -> SeverityL
     """Map Bandit severity and confidence to unified severity levels."""
     sev = raw_sev.upper()
     conf = raw_conf.upper()
-    if sev == "HIGH" and conf == "HIGH" and rule_id in CRITICAL_BANDIT_RULES:
+    if rule_id in CRITICAL_BANDIT_RULES and sev in {"HIGH", "MEDIUM"} and conf == "HIGH":
         return "critical"
+    if rule_id in HIGH_BANDIT_RULES:
+        return "high"
     if sev == "HIGH":
         return "high"
     if sev == "MEDIUM":
@@ -267,6 +287,7 @@ def _normalize_bandit_output(
         if more_info:
             recommendation = f"{recommendation} Reference: {more_info}"
 
+        friendly_name = BANDIT_FRIENDLY_TITLES.get(rule_id, test_name.replace("_", " "))
         findings.append(
             NormalizedFinding(
                 id=_make_finding_id("bandit", rule_id, filename, line_number, idx),
@@ -278,7 +299,7 @@ def _normalize_bandit_output(
                 file_path=filename,
                 line_number=line_number,
                 end_line_number=int(end_line) if end_line and int(end_line) >= 1 else None,
-                title=f"Bandit {rule_id}: {test_name}",
+                title=f"Bandit {rule_id}: {friendly_name}",
                 description=issue_text,
                 code_snippet=_extract_line_snippet(lines, line_number),
                 recommendation=recommendation,
@@ -654,3 +675,196 @@ async def run_static_analysis(
         key=lambda f: (f.line_number, SEVERITY_ORDER[f.severity], f.tool, f.rule_id)
     )
     return all_findings, statuses
+
+
+def _rel_path_from_item(raw_path: str, base_dir: Path, fallback: str) -> str:
+    """Resolve relative POSIX path inside base_dir for batch tool outputs."""
+    if not raw_path:
+        return fallback
+    try:
+        return Path(raw_path).resolve().relative_to(base_dir.resolve()).as_posix()
+    except Exception:
+        return Path(raw_path).name or fallback
+
+
+def _normalize_batch_tool(
+    tool: FindingSource,
+    stdout: str,
+    base_dir: Path,
+    lines_by_file: dict[str, list[str]],
+) -> dict[str, list[NormalizedFinding]]:
+    """Group batch JSON findings by relative file path."""
+    grouped: dict[str, list[NormalizedFinding]] = {rel: [] for rel in lines_by_file}
+    if not stdout.strip():
+        return grouped
+
+    items: list[dict[str, Any]]
+    if tool == "bandit":
+        items = list((json.loads(stdout).get("results")) or [])
+    else:
+        items = list(json.loads(stdout) or [])
+
+    fallback_name = next(iter(lines_by_file), "submitted_code.py")
+    for item in items:
+        raw_file = str(item.get("filename") or item.get("path") or "")
+        rel_path = _rel_path_from_item(raw_file, base_dir, fallback_name)
+        if rel_path not in lines_by_file:
+            continue
+        lines = lines_by_file[rel_path]
+        if tool == "ruff":
+            grouped[rel_path].extend(
+                _normalize_ruff_output(json.dumps([item]), rel_path, lines)
+            )
+        elif tool == "pylint":
+            grouped[rel_path].extend(
+                _normalize_pylint_output(json.dumps([item]), rel_path, lines)
+            )
+        elif tool == "bandit":
+            grouped[rel_path].extend(
+                _normalize_bandit_output(json.dumps({"results": [item]}), rel_path, lines)
+            )
+    return grouped
+
+
+async def run_batch_static_analysis(
+    files: list[tuple[str, str, CodeStructure]],
+    *,
+    timeout_seconds: float = 45.0,
+) -> tuple[dict[str, list[NormalizedFinding]], list[ToolExecutionStatus]]:
+    """Run Ruff, Pylint, Bandit, and Radon in a single batch pass across multiple repo files."""
+    if not files:
+        return {}, []
+
+    lines_by_file: dict[str, list[str]] = {}
+    findings_by_file: dict[str, list[NormalizedFinding]] = {}
+    radon_total_count = 0
+    radon_started = time.perf_counter()
+
+    for rel_path, source, structure in files:
+        lines = source.splitlines()
+        lines_by_file[rel_path] = lines
+        radon_findings, _ = _generate_radon_and_ast_findings(structure, rel_path, lines)
+        findings_by_file[rel_path] = list(radon_findings)
+        radon_total_count += len(radon_findings)
+
+    statuses: list[ToolExecutionStatus] = [
+        ToolExecutionStatus(
+            tool="radon",
+            status="completed",
+            findings_count=radon_total_count,
+            duration_ms=round((time.perf_counter() - radon_started) * 1000.0, 2),
+        )
+    ]
+
+    with tempfile.TemporaryDirectory(prefix="debugmate_repo_sa_") as tmp_dir:
+        base_dir = Path(tmp_dir)
+        written_paths: list[str] = []
+        for rel_path, source, _ in files:
+            dest = base_dir / rel_path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(source, encoding="utf-8")
+            written_paths.append(str(dest))
+
+        ruff_args = [
+            sys.executable,
+            "-m",
+            "ruff",
+            "check",
+            "--isolated",
+            "--output-format",
+            "json",
+            "--no-fix",
+            "--select",
+            "E,F,W,B,UP,SIM,PERF",
+            str(base_dir),
+        ]
+        pylint_args = [
+            sys.executable,
+            "-m",
+            "pylint",
+            "--output-format=json",
+            "--score=n",
+            "--persistent=n",
+            "--disable=C0114,C0115,C0116",
+            *written_paths,
+        ]
+        bandit_args = [
+            sys.executable,
+            "-m",
+            "bandit",
+            "-r",
+            "-f",
+            "json",
+            "-q",
+            str(base_dir),
+        ]
+
+        async def _run_batch(
+            tool: FindingSource, args: list[str], allowed: set[int]
+        ) -> tuple[FindingSource, dict[str, list[NormalizedFinding]], ToolExecutionStatus]:
+            if importlib.util.find_spec(tool) is None:
+                return (
+                    tool,
+                    {},
+                    ToolExecutionStatus(tool=tool, status="skipped", error=f"{tool} missing"),
+                )
+            try:
+                rc, stdout, stderr, ms = await _run_tool_subprocess(
+                    args, timeout_seconds=timeout_seconds
+                )
+            except subprocess.TimeoutExpired:
+                return (
+                    tool,
+                    {},
+                    ToolExecutionStatus(tool=tool, status="timeout", error="Timed out"),
+                )
+            except Exception as exc:
+                return (
+                    tool,
+                    {},
+                    ToolExecutionStatus(tool=tool, status="failed", error=str(exc)),
+                )
+
+            if rc not in allowed and not stdout.strip():
+                return (
+                    tool,
+                    {},
+                    ToolExecutionStatus(
+                        tool=tool, status="failed", duration_ms=ms, error=stderr[:300]
+                    ),
+                )
+            try:
+                grouped = _normalize_batch_tool(tool, stdout, base_dir, lines_by_file)
+            except Exception as exc:
+                return (
+                    tool,
+                    {},
+                    ToolExecutionStatus(
+                        tool=tool, status="failed", duration_ms=ms, error=str(exc)
+                    ),
+                )
+            total = sum(len(v) for v in grouped.values())
+            return (
+                tool,
+                grouped,
+                ToolExecutionStatus(
+                    tool=tool, status="completed", findings_count=total, duration_ms=ms
+                ),
+            )
+
+        batch_results = await asyncio.gather(
+            _run_batch("ruff", ruff_args, {0, 1}),
+            _run_batch("pylint", pylint_args, set(range(0, 32))),
+            _run_batch("bandit", bandit_args, {0, 1}),
+        )
+
+    for _, grouped, status in batch_results:
+        statuses.append(status)
+        for rel_path, items in grouped.items():
+            findings_by_file.setdefault(rel_path, []).extend(items)
+
+    for rel_path in findings_by_file:
+        findings_by_file[rel_path].sort(
+            key=lambda f: (f.line_number, SEVERITY_ORDER[f.severity], f.tool, f.rule_id)
+        )
+    return findings_by_file, statuses

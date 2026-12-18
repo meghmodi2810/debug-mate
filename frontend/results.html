@@ -159,7 +159,7 @@
                 <span class="badge bg-light text-dark border">${DM.escapeHtml(DM.categoryLabel(f.finding_category))}</span>
                 <span class="fw-semibold">${DM.escapeHtml(f.title)}</span>
               </div>
-              <span class="small text-secondary fw-medium">Line ${f.line_number}</span>
+              <span class="small text-secondary fw-medium">${DM.escapeHtml(f.file_path)} : Line ${f.line_number}</span>
             </div>
             <p class="small mb-2"><strong>Problem:</strong> ${DM.escapeHtml(f.description)}</p>
             <p class="small mb-2 text-success-emphasis"><strong>How to fix:</strong> ${DM.escapeHtml(f.recommendation)}</p>

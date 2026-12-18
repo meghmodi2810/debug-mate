@@ -27,7 +27,7 @@ def retrieve_grounded_docs(
     query: str,
     *,
     topic: str,
-    top_k: int = 3,
+    top_k: int = 2,
     use_rag: bool = True,
 ) -> tuple[str, list[str], list[str]]:
     """Retrieve grounded RAG context, allowed URLs, and citation strings safely."""

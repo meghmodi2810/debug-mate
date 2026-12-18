@@ -341,3 +341,85 @@ body {
   border-color: #a7f3d0;
   font-weight: 600;
 }
+
+/* CI/CD Vertical Pipeline Runner */
+.dm-pipeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.dm-pipe-step {
+  border: 1px solid var(--dm-border);
+  border-radius: 9px;
+  padding: 0.7rem 0.9rem;
+  background-color: #ffffff;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.dm-pipe-step.running {
+  border-color: #93c5fd;
+  background-color: #f8fbff;
+}
+
+.dm-pipe-step.completed {
+  border-color: #bbf7d0;
+  background-color: #f9fefb;
+}
+
+.dm-pipe-step.failed {
+  border-color: #fecaca;
+  background-color: #fef2f2;
+}
+
+.dm-pipe-step.skipped {
+  opacity: 0.65;
+  background-color: #f8fafc;
+}
+
+.dm-pipe-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.74rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.dm-pipe-icon.pending {
+  background-color: #f1f5f9;
+  color: #64748b;
+  border: 1px solid #cbd5e1;
+}
+
+.dm-pipe-icon.running {
+  background-color: #dbeafe;
+  color: #1d4ed8;
+}
+
+.dm-pipe-icon.completed {
+  background-color: #10b981;
+  color: #ffffff;
+}
+
+.dm-pipe-icon.failed {
+  background-color: #ef4444;
+  color: #ffffff;
+}
+
+.dm-pipe-icon.skipped {
+  background-color: #e2e8f0;
+  color: #475569;
+}
+
+.dm-pipe-logs {
+  margin-top: 0.4rem;
+  padding-left: 1.9rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.76rem;
+  color: #475569;
+}

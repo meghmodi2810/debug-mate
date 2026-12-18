@@ -25,10 +25,13 @@ def format_rag_context(passages: list[RetrievedPassage]) -> str:
 
     blocks: list[str] = []
     for idx, passage in enumerate(passages, start=1):
+        snippet = passage.content.strip()
+        if len(snippet) > 450:
+            snippet = snippet[:447].rstrip() + "..."
         blocks.append(
             f"[Doc {idx}] {passage.citation}\n"
             f"Relevance: {passage.relevance_score:.2f}\n"
-            f"{passage.content}"
+            f"{snippet}"
         )
     return "\n\n---\n\n".join(blocks)
 

@@ -1,10 +1,11 @@
 """Model router selecting providers by task complexity with timeouts, retries, and fallbacks."""
 
 import asyncio
+import json
 import time
 from typing import Any, TypeVar
 
-from langchain_core.messages import BaseMessage
+from langchain_core.messages import BaseMessage, HumanMessage
 from pydantic import BaseModel
 
 from app.core.config import Settings, get_settings
@@ -44,6 +45,41 @@ def _coerce_message_text(content: Any) -> str:
     return str(content)
 
 
+def _is_immediate_failover_error(exc: Exception) -> bool:
+    """Return True for timeouts, capacity 503s, or rate-limit 429s that merit instant failover."""
+    if isinstance(exc, TimeoutError):
+        return True
+    msg = str(exc).lower()
+    return any(
+        marker in msg
+        for marker in (
+            "503",
+            "unavailable",
+            "429",
+            "rate_limit",
+            "rate limit",
+            "resource_exhausted",
+        )
+    )
+
+
+def _extract_json_object(raw_text: str) -> str:
+    """Extract JSON object substring from a markdown or plain-text LLM reply."""
+    cleaned = raw_text.strip()
+    if "```" in cleaned:
+        for part in cleaned.split("```"):
+            candidate = part.strip()
+            if candidate.startswith("json"):
+                candidate = candidate[4:].strip()
+            if candidate.startswith("{") and candidate.endswith("}"):
+                return candidate
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start != -1 and end > start:
+        return cleaned[start : end + 1]
+    return cleaned
+
+
 class ModelRouter:
     """Routes LLM requests across configured providers with bounded retries and fallbacks."""
 
@@ -73,7 +109,7 @@ class ModelRouter:
             )
 
         primary = self.settings.default_primary_llm
-        use_fast = complexity == "low" or role == "code_analyzer"
+        use_fast = complexity == "low" or role in {"code_analyzer", "optimization_agent"}
 
         if preferred_provider is not None:
             ordered_providers: list[ProviderName] = [preferred_provider]
@@ -174,10 +210,10 @@ class ModelRouter:
                         attempt=attempt,
                         error=exc_text,
                     )
-                    if isinstance(exc, TimeoutError):
+                    if _is_immediate_failover_error(exc):
                         break
                     if attempt < max_attempts_per_provider:
-                        await asyncio.sleep(min(2.0, 0.5 * attempt))
+                        await asyncio.sleep(min(1.0, 0.3 * attempt))
 
         raise ProviderError(
             "All configured LLM providers failed: " + " | ".join(errors)
@@ -267,10 +303,49 @@ class ModelRouter:
                         attempt=attempt,
                         error=exc_text,
                     )
-                    if isinstance(exc, TimeoutError):
+                    if "tool_use_failed" in exc_text.lower():
+                        try:
+                            schema_str = json.dumps(output_schema.model_json_schema())
+                            json_messages = [
+                                *messages,
+                                HumanMessage(
+                                    content=(
+                                        "Return ONLY valid JSON matching this schema "
+                                        f"(no markdown): {schema_str}"
+                                    )
+                                ),
+                            ]
+                            raw_msg = await asyncio.wait_for(
+                                chat_model.ainvoke(json_messages),
+                                timeout=timeout,
+                            )
+                            raw_text = _coerce_message_text(getattr(raw_msg, "content", raw_msg))
+                            parsed = output_schema.model_validate_json(
+                                _extract_json_object(raw_text)
+                            )
+                            latency_ms = round((time.perf_counter() - started) * 1000.0, 2)
+                            in_tok, out_tok, total_tok = extract_token_usage(raw_msg)
+                            meta = LLMInvocationMetadata(
+                                provider=provider,
+                                model_name=model_name,
+                                role=role,
+                                complexity=complexity,
+                                latency_ms=latency_ms,
+                                input_tokens=in_tok,
+                                output_tokens=out_tok,
+                                total_tokens=total_tok,
+                                estimated_cost_usd=estimate_cost_usd(model_name, in_tok, out_tok),
+                                attempt_count=total_attempts,
+                                fallback_used=provider_idx > 0,
+                            )
+                            return parsed, meta
+                        except Exception:
+                            pass
+
+                    if _is_immediate_failover_error(exc):
                         break
                     if attempt < max_attempts_per_provider:
-                        await asyncio.sleep(min(2.0, 0.5 * attempt))
+                        await asyncio.sleep(min(1.0, 0.3 * attempt))
 
         raise ProviderError(
             "All configured LLM providers failed structured output: " + " | ".join(errors)
