@@ -72,6 +72,9 @@ class AnalysisRecord(Base):
         ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True
     )
     filename: Mapped[str] = mapped_column(String(255), index=True)
+    title: Mapped[str] = mapped_column(String(255), default="")
+    submission_type: Mapped[str] = mapped_column(String(32), default="code")
+    input_preview: Mapped[str] = mapped_column(Text, default="")
     programming_language: Mapped[str] = mapped_column(String(40), default="python")
     analysis_status: Mapped[str] = mapped_column(String(40), index=True)
     overall_score: Mapped[float] = mapped_column(Float, default=100.0)
@@ -99,6 +102,11 @@ class AnalysisRecord(Base):
     )
     report: Mapped["AnalysisReportRecord | None"] = relationship(
         back_populates="analysis", cascade="all, delete-orphan", uselist=False
+    )
+    messages: Mapped[list["ConversationMessageRecord"]] = relationship(
+        back_populates="analysis",
+        cascade="all, delete-orphan",
+        order_by="ConversationMessageRecord.created_at",
     )
 
 
@@ -148,6 +156,27 @@ class AnalysisReportRecord(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
     analysis: Mapped[AnalysisRecord] = relationship(back_populates="report")
+
+
+class ConversationMessageRecord(Base):
+    """Persisted ChatGPT-style conversation message tied to an analysis session."""
+
+    __tablename__ = "conversation_messages"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    analysis_id: Mapped[str] = mapped_column(
+        ForeignKey("analyses.id", ondelete="CASCADE"), index=True
+    )
+    role: Mapped[str] = mapped_column(String(24))  # user | assistant
+    message_kind: Mapped[str] = mapped_column(String(32), default="chat")
+    content: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, index=True
+    )
+
+    analysis: Mapped[AnalysisRecord] = relationship(back_populates="messages")
 
 
 class ModelConfiguration(Base):

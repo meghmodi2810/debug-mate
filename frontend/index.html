@@ -1,11 +1,404 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="refresh" content="0; url=/dashboard.html" />
-  <title>Debug Mate</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CodeSentry AI — Intelligent Code Review Assistant</title>
+  <link rel="stylesheet" href="/vendor/bootstrap.min.css" />
+  <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
-  <script>window.location.replace("/dashboard.html");</script>
+  <div id="appShell" class="cs-shell">
+    <div id="sidebarBackdrop" class="cs-backdrop" aria-hidden="true"></div>
+
+    <!-- Persistent Collapsible Left Sidebar -->
+    <aside class="cs-sidebar" aria-label="Analysis conversation history">
+      <div class="cs-sidebar-header">
+        <div class="cs-brand">
+          <span class="cs-brand-mark" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
+              <path d="M9.5 12l2 2 3.5-4"/>
+            </svg>
+          </span>
+          <span>CodeSentry AI</span>
+        </div>
+        <button id="collapseSidebarBtn" class="cs-icon-btn" type="button" title="Collapse sidebar" aria-label="Collapse sidebar">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="18" height="18" rx="2"/>
+            <line x1="9" y1="3" x2="9" y2="21"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="cs-sidebar-actions">
+        <button id="newAnalysisBtn" class="cs-new-chat-btn" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="12" y1="5" x2="12" y2="19"/>
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          <span>New Analysis</span>
+        </button>
+
+        <div class="cs-search-box">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input
+            id="historySearchInput"
+            class="cs-search-input"
+            type="search"
+            placeholder="Search reviews..."
+            aria-label="Search previous analyses"
+          />
+        </div>
+      </div>
+
+      <nav id="historyGroups" class="cs-history-list" aria-label="Previous analyses">
+        <div class="px-2 py-3 small" style="color: var(--cs-text-subtle);">Loading history...</div>
+      </nav>
+
+      <div class="cs-sidebar-footer">
+        <button id="openSettingsBtn" class="cs-footer-btn" type="button">
+          <span class="d-inline-flex align-items-center gap-2">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.72 0-1.25.4-1.51 1z"/>
+            </svg>
+            <span>Settings</span>
+          </span>
+          <span class="d-inline-flex align-items-center gap-2 small" style="color: var(--cs-text-muted);">
+            <span id="sidebarProviderDot" class="cs-provider-dot"></span>
+            <span id="sidebarProviderText">AI</span>
+          </span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Conversation Area -->
+    <main class="cs-main">
+      <header class="cs-topbar">
+        <div class="cs-topbar-left">
+          <button id="openSidebarBtn" class="cs-icon-btn" type="button" title="Toggle sidebar" aria-label="Toggle sidebar">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="18" height="18" rx="2"/>
+              <line x1="9" y1="3" x2="9" y2="21"/>
+            </svg>
+          </button>
+          <h2 id="topbarTitle" class="cs-convo-title">New Analysis</h2>
+          <span id="topbarMetaPill" class="cs-topbar-pill d-none"></span>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+          <button id="themeQuickToggleBtn" class="cs-icon-btn" type="button" title="Toggle dark/light theme" aria-label="Toggle theme">
+            <svg id="themeIconSun" class="d-none" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="5"/>
+              <line x1="12" y1="1" x2="12" y2="3"/>
+              <line x1="12" y1="21" x2="12" y2="23"/>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+              <line x1="1" y1="12" x2="3" y2="12"/>
+              <line x1="21" y1="12" x2="23" y2="12"/>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+            </svg>
+            <svg id="themeIconMoon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div id="scrollCanvas" class="cs-scroll-canvas">
+        <div class="cs-centered">
+
+          <!-- New Analysis Welcome Screen -->
+          <section id="welcomeScreen" class="cs-welcome">
+            <div class="cs-welcome-head">
+              <h1>What should we review today?</h1>
+              <p>Connect a repository, upload your code, or paste it directly. CodeSentry will analyze it using its specialized AI review team.</p>
+            </div>
+
+            <div class="cs-mode-row">
+              <div class="cs-segmented" role="group" aria-label="Review depth">
+                <button type="button" class="cs-seg-btn active" data-review-mode="ai">Full 5-Agent AI Review</button>
+                <button type="button" class="cs-seg-btn" data-review-mode="quick">Quick Static + ML Check</button>
+              </div>
+            </div>
+
+            <!-- METHOD 1: GIT REPOSITORY (PRIMARY) -->
+            <form id="repoSubmitForm" class="cs-repo-hero" novalidate>
+              <div class="cs-method-kicker">
+                <span class="d-inline-flex align-items-center gap-2">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.91c.58.11.79-.25.79-.55v-2.16c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.59.23 2.76.11 3.05.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14v3.18c0 .31.21.67.8.55A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/>
+                  </svg>
+                  <span>GitHub Repository</span>
+                </span>
+                <span class="cs-badge-primary">Primary Method</span>
+              </div>
+
+              <div class="cs-repo-input-row">
+                <div class="cs-repo-url-wrap">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                  </svg>
+                  <input
+                    id="repoUrlInput"
+                    class="cs-repo-url-input"
+                    type="url"
+                    placeholder="https://github.com/username/project-name"
+                    aria-label="Public GitHub repository URL"
+                    required
+                  />
+                </div>
+                <select id="repoMaxFiles" class="form-select" style="width: auto;" aria-label="Max Python files">
+                  <option value="10">Up to 10 files</option>
+                  <option value="15" selected>Up to 15 files</option>
+                  <option value="20">Up to 20 files</option>
+                </select>
+                <button id="analyzeRepoBtn" class="cs-btn-primary" type="submit">
+                  <span>Analyze Repository</span>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <line x1="5" y1="12" x2="19" y2="12"/>
+                    <polyline points="12 5 19 12 12 19"/>
+                  </svg>
+                </button>
+              </div>
+
+              <div class="cs-repo-meta">
+                <span>Public GitHub repositories • SSRF-guarded, read-only static &amp; AI inspection</span>
+                <span id="repoValidationMsg" class="text-danger d-none"></span>
+              </div>
+            </form>
+
+            <!-- METHOD 2 & 3: UPLOAD FILES / PASTE CODE -->
+            <div class="cs-secondary-box">
+              <div class="cs-secondary-header">
+                <div class="cs-segmented" role="tablist" aria-label="Alternative submission methods">
+                  <button id="tabUploadBtn" type="button" class="cs-seg-btn active" role="tab" aria-selected="true">
+                    Upload Files (.py / .zip)
+                  </button>
+                  <button id="tabPasteBtn" type="button" class="cs-seg-btn" role="tab" aria-selected="false">
+                    Paste Code
+                  </button>
+                </div>
+                <span class="small" style="color: var(--cs-text-muted);">Untrusted code is never executed</span>
+              </div>
+
+              <!-- Method 2 Panel: Upload .py or .zip -->
+              <div id="panelUpload">
+                <input id="filePickerInput" type="file" accept=".py,.zip" multiple class="d-none" />
+                <div id="fileDropzone" class="cs-dropzone" tabindex="0" role="button" aria-label="Drop Python or ZIP files here or click to browse">
+                  <div class="mb-1" style="color: var(--cs-text);">
+                    <strong>Click to upload</strong> or drag and drop <code>.py</code> files or a <code>.zip</code> project archive
+                  </div>
+                  <div class="small" style="color: var(--cs-text-muted);">
+                    Up to 20 Python files • Safe in-memory ZIP extraction with zip-slip protection
+                  </div>
+                </div>
+
+                <div id="selectedFilesList" class="cs-file-chips d-none"></div>
+
+                <div id="uploadErrorMsg" class="small text-danger mt-2 d-none"></div>
+                <div class="d-flex justify-content-end mt-3">
+                  <button id="analyzeFilesBtn" class="cs-btn-primary" type="button" disabled>
+                    Analyze Uploaded Files
+                  </button>
+                </div>
+              </div>
+
+              <!-- Method 3 Panel: Paste Code Editor -->
+              <div id="panelPaste" class="d-none">
+                <div class="cs-editor-toolbar">
+                  <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <select id="pasteLangSelect" class="form-select form-select-sm" style="width: auto;" aria-label="Programming language">
+                      <option value="python" selected>Python</option>
+                    </select>
+                    <input
+                      id="pasteFilenameInput"
+                      class="form-control form-control-sm"
+                      type="text"
+                      value="review_snippet.py"
+                      placeholder="filename.py"
+                      style="width: 170px;"
+                      aria-label="Virtual filename"
+                    />
+                  </div>
+                  <div class="d-flex align-items-center gap-2">
+                    <button id="loadSampleBtn" class="cs-btn-secondary btn-sm" type="button">Load Sample</button>
+                    <button id="clearCodeBtn" class="cs-btn-secondary btn-sm" type="button">Clear</button>
+                  </div>
+                </div>
+
+                <div class="cs-editor-shell">
+                  <div id="editorGutter" class="cs-editor-gutter" aria-hidden="true">1</div>
+                  <div class="cs-editor-stage">
+                    <pre id="editorHighlight" class="cs-editor-highlight" aria-hidden="true"></pre>
+                    <textarea
+                      id="codeTextarea"
+                      class="cs-editor-textarea"
+                      spellcheck="false"
+                      placeholder="# Paste your Python code here..."
+                      aria-label="Python source code editor"
+                    ></textarea>
+                  </div>
+                </div>
+
+                <div id="pasteErrorMsg" class="small text-danger mt-2 d-none"></div>
+                <div class="d-flex justify-content-end mt-3">
+                  <button id="analyzeCodeBtn" class="cs-btn-primary" type="button">
+                    Analyze Code
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Conversation Thread View -->
+          <section id="conversationThread" class="cs-thread d-none" aria-live="polite"></section>
+
+        </div>
+      </div>
+
+      <!-- Bottom Follow-up Composer (Visible when viewing completed analysis) -->
+      <div id="followupDock" class="cs-followup-dock d-none">
+        <div class="cs-centered">
+          <div class="cs-chips-row">
+            <button type="button" class="cs-chip-btn" data-prompt="Explain the critical and high severity issues found.">Explain critical issues</button>
+            <button type="button" class="cs-chip-btn" data-prompt="Which issues should I fix first and why?">What should I prioritize?</button>
+            <button type="button" class="cs-chip-btn" data-prompt="Show me concrete corrected code for the top bug or vulnerability.">Show me how to fix the top bug</button>
+            <button type="button" class="cs-chip-btn" data-prompt="Explain the overall code-quality score and category breakdown.">Explain the quality score</button>
+          </div>
+          <form id="followupForm" class="cs-composer-bar">
+            <textarea
+              id="followupInput"
+              class="cs-composer-input"
+              rows="1"
+              placeholder="Ask a follow-up question about this review..."
+              aria-label="Follow-up question"
+            ></textarea>
+            <button id="followupSendBtn" class="cs-btn-primary" type="submit" style="padding: 8px 14px;">
+              Send
+            </button>
+          </form>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal fade" id="settingsModal" tabindex="-1" aria-labelledby="settingsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="settingsModalLabel">Settings</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body d-flex flex-column gap-3">
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold" for="settingThemeSelect">Appearance</label>
+              <select id="settingThemeSelect" class="form-select">
+                <option value="dark">Dark (Default)</option>
+                <option value="light">Light</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold" for="settingDefaultLang">Default Language</label>
+              <select id="settingDefaultLang" class="form-select">
+                <option value="python">Python</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold" for="settingDefaultMode">Default Review Mode</label>
+              <select id="settingDefaultMode" class="form-select">
+                <option value="ai">Full 5-Agent AI Review</option>
+                <option value="quick">Quick Static + ML Check</option>
+              </select>
+            </div>
+          </div>
+
+          <hr style="border-color: var(--cs-border);" />
+
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold" for="settingPrimaryLlm">Primary LLM Provider</label>
+              <select id="settingPrimaryLlm" class="form-select">
+                <option value="gemini">Google Gemini</option>
+                <option value="groq">Groq</option>
+                <option value="openai">OpenAI</option>
+              </select>
+            </div>
+            <div class="col-md-6 d-flex flex-column justify-content-end gap-2">
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="settingRedactSource" checked />
+                <label class="form-check-label small" for="settingRedactSource">Redact source code in LangSmith traces</label>
+              </div>
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="settingLangsmithTracing" />
+                <label class="form-check-label small" for="settingLangsmithTracing">Enable LangSmith workflow tracing</label>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="small fw-semibold mb-2">LLM Provider Status &amp; Models (Keys Never Exposed)</div>
+            <div id="settingsProviderList" class="d-flex flex-column gap-2 small"></div>
+            <div id="settingsRuntimeInfo" class="small mt-2" style="color: var(--cs-text-muted);"></div>
+          </div>
+          <div id="settingsStatusBanner" class="small d-none"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="cs-btn-secondary" data-bs-dismiss="modal">Close</button>
+          <button id="saveSettingsBtn" type="button" class="cs-btn-primary">Save Preferences</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rename Conversation Modal -->
+  <div class="modal fade" id="renameModal" tabindex="-1" aria-labelledby="renameModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="renameModalLabel">Rename Analysis</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <input id="renameInput" class="form-control" type="text" maxlength="255" placeholder="Enter conversation title" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="cs-btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button id="confirmRenameBtn" type="button" class="cs-btn-primary">Save Name</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Confirmation Modal -->
+  <div class="modal fade" id="deleteModal" tabindex="-1" aria-labelledby="deleteModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="deleteModalLabel">Delete Analysis?</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body small" style="color: var(--cs-text-muted);">
+          Delete <strong id="deleteTargetName" style="color: var(--cs-text);"></strong> and its stored findings and conversation history? This cannot be undone.
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="cs-btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button id="confirmDeleteBtn" type="button" class="btn btn-danger btn-sm px-3">Delete</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/vendor/bootstrap.bundle.min.js"></script>
+  <script src="/vendor/chart.umd.min.js"></script>
+  <script type="module" src="/js/app.js"></script>
 </body>
 </html>

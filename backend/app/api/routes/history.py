@@ -9,10 +9,20 @@ from sqlalchemy.orm import Session
 from app.analysis.report_generator import generate_pdf_report
 from app.database.models import AnalysisRecord
 from app.database.session import get_db
-from app.schemas.persistence import AnalysisDetailResponse, HistoryResponse
+from app.llm.providers import ProviderError, ProviderNotConfiguredError
+from app.schemas.persistence import (
+    AnalysisDetailResponse,
+    AnalysisRenameRequest,
+    FollowUpChatRequest,
+    FollowUpChatResponse,
+    HistoryResponse,
+)
+from app.services.followup_service import answer_followup_question
 from app.services.persistence_service import (
+    append_conversation_turn,
     get_analysis_detail,
     list_history_and_dashboard,
+    rename_analysis_conversation,
 )
 
 router = APIRouter(tags=["History & Reports"])
@@ -85,4 +95,71 @@ async def download_pdf_report(
         content=pdf_bytes,
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.patch(
+    "/analysis/{analysis_id}",
+    response_model=AnalysisDetailResponse,
+    summary="Rename a persisted analysis conversation",
+)
+async def rename_analysis_by_id(
+    analysis_id: str,
+    payload: AnalysisRenameRequest,
+    db: Annotated[Session, Depends(get_db)],
+) -> AnalysisDetailResponse:
+    """Update the display title of a stored code review conversation."""
+    updated = rename_analysis_conversation(db, analysis_id, payload.title)
+    if updated is None:
+        raise HTTPException(status_code=404, detail=f"Analysis '{analysis_id}' not found.")
+    return updated
+
+
+@router.post(
+    "/analysis/{analysis_id}/chat",
+    response_model=FollowUpChatResponse,
+    summary="Ask a contextual follow-up question about a completed analysis",
+)
+async def followup_analysis_chat(
+    analysis_id: str,
+    payload: FollowUpChatRequest,
+    db: Annotated[Session, Depends(get_db)],
+) -> FollowUpChatResponse:
+    """Answer a follow-up question grounded in the stored analysis report without re-scanning."""
+    detail = get_analysis_detail(db, analysis_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail=f"Analysis '{analysis_id}' not found.")
+
+    try:
+        llm_reply = await answer_followup_question(detail, payload.question)
+    except ProviderNotConfiguredError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "No LLM provider API key is configured. Add GOOGLE_API_KEY, GROQ_API_KEY, "
+                "or OPENAI_API_KEY in .env to enable follow-up Q&A."
+            ),
+        ) from exc
+    except ProviderError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"AI provider is temporarily unavailable: {exc}",
+        ) from exc
+
+    saved = append_conversation_turn(
+        db,
+        analysis_id=analysis_id,
+        user_content=payload.question.strip(),
+        assistant_content=llm_reply.content,
+    )
+    if saved is None:
+        raise HTTPException(status_code=404, detail=f"Analysis '{analysis_id}' not found.")
+    user_msg, assistant_msg = saved
+    return FollowUpChatResponse(
+        analysis_id=analysis_id,
+        user_message=user_msg,
+        assistant_message=assistant_msg,
+        provider=llm_reply.metadata.provider,
+        model=llm_reply.metadata.model_name,
+        used_fallback=llm_reply.metadata.fallback_used,
     )

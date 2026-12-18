@@ -65,7 +65,7 @@ class ScanJobResponse(BaseModel):
 
     job_id: str
     status: Literal["running", "completed", "failed"]
-    source_type: Literal["code", "file", "repository"]
+    source_type: Literal["code", "file", "zip", "repository"]
     mode: Literal["quick", "ai"]
     target_label: str
     analysis_id: str | None = None
@@ -190,12 +190,16 @@ def _agent_finding_to_normalized(finding: AgentFinding) -> NormalizedFinding:
 async def execute_pipeline_for_submissions(
     *,
     submissions: list[tuple[str, str | bytes]] | None = None,
+    pre_validated_files: list[tuple[str, str, int]] | None = None,
     repository_url: str | None = None,
+    submission_type: Literal["code", "file", "zip", "repository"] | None = None,
+    title: str | None = None,
+    input_preview: str = "",
     mode: Literal["quick", "ai"] = "ai",
     max_files: int = 15,
     job_id: str | None = None,
 ) -> tuple[AnalysisResponse, FinalReviewReport | None]:
-    """Execute the complete review pipeline across code, files, or a GitHub repo.
+    """Execute the complete review pipeline across code, files, ZIPs, or a GitHub repo.
 
     Reports live step progress into ``job_id`` when launched as an async CI/CD job.
     """
@@ -203,6 +207,16 @@ async def execute_pipeline_for_submissions(
     overall_start = time.perf_counter()
     analysis_id = str(uuid.uuid4())
     created_at = datetime.now(UTC)
+
+    inferred_type: Literal["code", "file", "zip", "repository"]
+    if submission_type is not None:
+        inferred_type = submission_type
+    elif repository_url is not None:
+        inferred_type = "repository"
+    elif pre_validated_files:
+        inferred_type = "zip"
+    else:
+        inferred_type = "code"
 
     def _step(
         step_id: str,
@@ -227,12 +241,14 @@ async def execute_pipeline_for_submissions(
         )
     else:
         items = submissions or []
-        validate_file_count(len(items), settings.max_files_per_request)
+        pre_items = pre_validated_files or []
+        total_items = len(items) + len(pre_items)
+        validate_file_count(total_items, settings.max_files_per_request)
         _step(
             "validate",
             status="completed",
             duration_ms=(time.perf_counter() - t0) * 1000.0,
-            log=f"Validated submission limits ({len(items)} item(s)).",
+            log=f"Validated submission limits ({total_items} item(s)).",
         )
 
     # --- STEP 2: Fetch / Prepare Source Files ---
@@ -240,6 +256,7 @@ async def execute_pipeline_for_submissions(
     _step("fetch", status="running", log="Preparing Python source files...")
     prepared_files: list[tuple[str, str, int]] = []
     display_label = "submitted_code.py"
+    computed_preview = input_preview.strip()
 
     if repository_url is not None:
         repo_res = await fetch_github_python_files(
@@ -253,6 +270,11 @@ async def execute_pipeline_for_submissions(
             f"{repo_res.owner}/{repo_res.repo} "
             f"({len(prepared_files)}/{repo_res.total_python_files} .py files)"
         )
+        if not title:
+            title = f"{repo_res.owner}/{repo_res.repo}"
+        if not computed_preview:
+            listed = "\n".join(f"- {p}" for p, _, _ in prepared_files[:15])
+            computed_preview = f"Repository: {repo_res.canonical_url}\nFiles:\n{listed}"
         _step(
             "fetch",
             status="completed",
@@ -264,6 +286,11 @@ async def execute_pipeline_for_submissions(
         )
     else:
         seen_names: dict[str, int] = {}
+        for rel_path, source, size_bytes in pre_validated_files or []:
+            count = seen_names.get(rel_path, 0) + 1
+            seen_names[rel_path] = count
+            effective = rel_path if count == 1 else f"{count}_{rel_path}"
+            prepared_files.append((effective, source, size_bytes))
         for raw_name, raw_content in submissions or []:
             safe_name, source, size_bytes = validate_code_submission(
                 raw_content, raw_name, settings.max_code_size_bytes
@@ -273,6 +300,18 @@ async def execute_pipeline_for_submissions(
             effective = safe_name if count == 1 else f"{count}_{safe_name}"
             prepared_files.append((effective, source, size_bytes))
         display_label = ", ".join(f[0] for f in prepared_files)
+        if not title:
+            title = (
+                prepared_files[0][0]
+                if len(prepared_files) == 1
+                else f"{prepared_files[0][0]} (+{len(prepared_files) - 1} files)"
+            )
+        if not computed_preview:
+            if inferred_type == "code" and len(prepared_files) == 1:
+                preview_lines = prepared_files[0][1].splitlines()[:16]
+                computed_preview = "\n".join(preview_lines)[:800]
+            else:
+                computed_preview = "\n".join(f"- {p}" for p, _, _ in prepared_files[:15])
         _step(
             "fetch",
             status="completed",
@@ -383,7 +422,14 @@ async def execute_pipeline_for_submissions(
         t0 = time.perf_counter()
         _step("persist", status="running", log="Saving scan report to database...")
         with get_session_factory()() as db:
-            save_static_analysis_to_db(db, response, ml_predictions_by_key=ml_by_id)
+            save_static_analysis_to_db(
+                db,
+                response,
+                ml_predictions_by_key=ml_by_id,
+                title=title,
+                submission_type=inferred_type,
+                input_preview=computed_preview,
+            )
         _step(
             "persist",
             status="completed",
@@ -594,6 +640,9 @@ async def execute_pipeline_for_submissions(
             report,
             duration_ms=total_duration_ms,
             created_at=created_at,
+            title=title,
+            submission_type=inferred_type,
+            input_preview=computed_preview,
         )
 
     _step(
@@ -621,10 +670,13 @@ async def execute_pipeline_for_submissions(
 
 def start_scan_job(
     *,
-    source_type: Literal["code", "file", "repository"],
+    source_type: Literal["code", "file", "zip", "repository"],
     mode: Literal["quick", "ai"],
     target_label: str,
     submissions: list[tuple[str, str | bytes]] | None = None,
+    pre_validated_files: list[tuple[str, str, int]] | None = None,
+    title: str | None = None,
+    input_preview: str = "",
     repository_url: str | None = None,
     max_files: int = 15,
     app_state: Any | None = None,
@@ -647,7 +699,11 @@ def start_scan_job(
         try:
             resp, _ = await execute_pipeline_for_submissions(
                 submissions=submissions,
+                pre_validated_files=pre_validated_files,
                 repository_url=repository_url,
+                submission_type=source_type,
+                title=title or target_label,
+                input_preview=input_preview,
                 mode=mode,
                 max_files=max_files,
                 job_id=job_id,

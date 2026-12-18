@@ -30,11 +30,24 @@ class PersistedFindingItem(BaseModel):
     ml_confidence: float | None = None
 
 
+class ConversationMessageItem(BaseModel):
+    """Single message stored inside a CodeSentry analysis conversation."""
+
+    id: str
+    role: Literal["user", "assistant"]
+    message_kind: str = "chat"
+    content: str
+    created_at: datetime
+
+
 class AnalysisDetailResponse(BaseModel):
     """Full persisted analysis detail returned by GET /api/v1/analysis/{id}."""
 
     analysis_id: str
     filename: str
+    title: str = ""
+    submission_type: str = "code"
+    input_preview: str = ""
     programming_language: str
     analysis_status: str
     overall_score: float = Field(ge=0.0, le=100.0)
@@ -50,6 +63,7 @@ class AnalysisDetailResponse(BaseModel):
     citations: list[str] = Field(default_factory=list)
     code_analysis: dict[str, Any] | None = None
     verification_results: dict[str, Any] | None = None
+    messages: list[ConversationMessageItem] = Field(default_factory=list)
 
 
 class HistoryItem(BaseModel):
@@ -57,6 +71,8 @@ class HistoryItem(BaseModel):
 
     analysis_id: str
     filename: str
+    title: str = ""
+    submission_type: str = "code"
     programming_language: str
     analysis_status: str
     overall_score: float = Field(ge=0.0, le=100.0)
@@ -115,3 +131,26 @@ class SettingsUpdateRequest(BaseModel):
     default_primary_llm: Literal["gemini", "openai", "groq"] | None = None
     langsmith_tracing: bool | None = None
     redact_source_in_traces: bool | None = None
+
+
+class AnalysisRenameRequest(BaseModel):
+    """Request body for PATCH /api/v1/analysis/{analysis_id}."""
+
+    title: str = Field(min_length=1, max_length=255)
+
+
+class FollowUpChatRequest(BaseModel):
+    """Request body for POST /api/v1/analysis/{analysis_id}/chat."""
+
+    question: str = Field(min_length=1, max_length=4000)
+
+
+class FollowUpChatResponse(BaseModel):
+    """Persisted user + assistant messages from a follow-up Q&A turn."""
+
+    analysis_id: str
+    user_message: ConversationMessageItem
+    assistant_message: ConversationMessageItem
+    provider: str
+    model: str
+    used_fallback: bool = False

@@ -3,7 +3,7 @@
 from collections.abc import Iterator
 from pathlib import Path
 
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine, inspect, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings, get_settings
@@ -60,6 +60,7 @@ def init_database(
         backend_label = "sqlite (local fallback)"
 
     Base.metadata.create_all(bind=engine)
+    _ensure_analysis_columns(engine)
     _engine = engine
     _session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
     _active_backend = backend_label
@@ -69,6 +70,23 @@ def init_database(
 
     logger.info("database_initialized", backend=backend_label)
     return engine, backend_label
+
+
+def _ensure_analysis_columns(engine: Engine) -> None:
+    """Safely add new conversation metadata columns to existing dev/prod tables."""
+    inspector = inspect(engine)
+    if "analyses" not in inspector.get_table_names():
+        return
+    existing = {col["name"] for col in inspector.get_columns("analyses")}
+    additions = [
+        ("title", "VARCHAR(255) NOT NULL DEFAULT ''"),
+        ("submission_type", "VARCHAR(32) NOT NULL DEFAULT 'code'"),
+        ("input_preview", "TEXT NOT NULL DEFAULT ''"),
+    ]
+    with engine.begin() as conn:
+        for col_name, ddl in additions:
+            if col_name not in existing:
+                conn.execute(text(f"ALTER TABLE analyses ADD COLUMN {col_name} {ddl}"))
 
 
 def _seed_model_configurations(db: Session, cfg: Settings) -> None:

@@ -54,7 +54,7 @@
 - [x] Set up SQLAlchemy models & Alembic migrations for PostgreSQL (`backend/app/database/`, `backend/alembic/`)
 - [x] Implement PDF report generation (`backend/app/analysis/report_generator.py`)
 - [x] Implement `GET /api/v1/analysis/{id}`, `GET /api/v1/history`, `GET /api/v1/reports/{id}`, `POST /api/v1/analyze/repository`, `/api/v1/analyze/jobs/*`, & `/api/v1/settings` (`backend/app/api/routes/`, `backend/app/services/github_service.py`, `job_manager.py`)
-- [x] Build Bootstrap 5 + Vanilla JS + Chart.js light-mode Bento frontend (`frontend/dashboard.html`, `analyze.html`, `results.html`, `history.html`, `settings.html`) with live CI/CD pipeline viewer & local vendored assets (`frontend/vendor/`)
+- [x] Build ChatGPT-inspired dark/light conversational UI (`frontend/index.html`, `css/styles.css`, `js/app.js`, `api.js`, `report.js`, `highlight.js`) with GitHub repository primary input, `.py`/`.zip` drag-and-drop, syntax-highlighted code editor, live SSE pipeline streaming, Chart.js inline reports, follow-up Q&A (`POST /api/v1/analysis/{id}/chat`), rename/delete sidebar history, and local vendored assets (`frontend/vendor/`) (`backend/tests/test_chatgpt_redesign.py`)
 
 ## Phase 8: Testing, Docker & CI/CD (Days 21–23)
 - [ ] Complete unit, integration, and AI evaluation test suites
