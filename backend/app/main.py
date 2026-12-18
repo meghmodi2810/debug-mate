@@ -9,7 +9,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routes.analyze import router as analyze_router
@@ -96,7 +96,13 @@ def create_app() -> FastAPI:
     async def count_requests(request: Request, call_next):
         if hasattr(request.app.state, "total_requests"):
             request.app.state.total_requests += 1
-        return await call_next(request)
+        response = await call_next(request)
+        path = request.url.path
+        if path == "/" or path.endswith(".html"):
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+        elif path.startswith(("/css/", "/js/")):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
@@ -112,6 +118,30 @@ def create_app() -> FastAPI:
     app.include_router(settings_router, prefix="/api/v1")
 
     if FRONTEND_DIR.exists():
+        spa_index = FRONTEND_DIR / "index.html"
+
+        async def _serve_spa() -> FileResponse:
+            return FileResponse(
+                spa_index,
+                headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+            )
+
+        for route_path in (
+            "/",
+            "/index.html",
+            "/dashboard.html",
+            "/analyze.html",
+            "/results.html",
+            "/history.html",
+            "/settings.html",
+        ):
+            app.add_api_route(
+                route_path,
+                _serve_spa,
+                methods=["GET"],
+                include_in_schema=False,
+            )
+
         app.mount(
             "/",
             StaticFiles(directory=str(FRONTEND_DIR), html=True),

@@ -890,6 +890,10 @@ el.clearCodeBtn.addEventListener("click", () => {
 });
 
 async function bootstrap() {
+  if (window.location.pathname !== "/") {
+    const cleanQuery = window.location.pathname === "/settings.html" ? "?open=settings" : window.location.search;
+    window.history.replaceState({}, "", "/" + cleanQuery);
+  }
   applyTheme(state.theme);
   setReviewMode(state.selectedMode);
   syncCodeEditor();

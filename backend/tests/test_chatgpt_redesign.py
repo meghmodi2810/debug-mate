@@ -197,8 +197,14 @@ def test_sse_stream_and_redesigned_frontend_modules_serve_cleanly(tmp_path: Path
             assert resp.status_code == 200
             assert "secret-test-key-never-expose" not in resp.text
 
-        index_html = client.get("/").text
-        assert "What should we review today?" in index_html
+        index_resp = client.get("/")
+        assert "What should we review today?" in index_resp.text
+        assert "no-store" in index_resp.headers.get("cache-control", "")
+
+        dash_resp = client.get("/dashboard.html")
+        assert dash_resp.status_code == 200
+        assert "What should we review today?" in dash_resp.text
+        assert 'http-equiv="refresh"' not in dash_resp.text
 
         # Quick async job stream emits valid JSON SSE frames through completion
         with patch("app.services.job_manager.get_settings", return_value=settings):
