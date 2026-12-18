@@ -1,6 +1,6 @@
 /**
- * Centralized API service layer for CodeSentry AI.
- * Communicates strictly with FastAPI endpoints; never handles or stores raw API keys.
+ * Debug Mate API client layer.
+ * Routes all requests cleanly through FastAPI /api/v1 without touching secret credentials.
  */
 
 const API_BASE = "/api/v1";
@@ -101,10 +101,6 @@ export const api = {
     return apiJson(`/analyze/jobs/${encodeURIComponent(jobId)}`);
   },
 
-  /**
-   * Subscribe to real backend Server-Sent Events for a scan job,
-   * falling back automatically to fast HTTP polling if EventSource disconnects.
-   */
   watchJob(jobId, onUpdate) {
     let closed = false;
     let pollTimer = null;
@@ -136,7 +132,7 @@ export const api = {
           onUpdate({
             job_id: jobId,
             status: "failed",
-            error: err.message || "Lost connection while tracking analysis job.",
+            error: err.message || "Lost connection to Debug Mate analysis job.",
             steps: [],
           });
           cleanup();
@@ -157,7 +153,7 @@ export const api = {
             cleanup();
           }
         } catch {
-          // Ignore malformed SSE chunk
+          // Ignore malformed frame
         }
       });
       es.onerror = () => {

@@ -70,7 +70,7 @@ async def answer_followup_question(
     messages: list[BaseMessage] = [
         SystemMessage(
             content=(
-                "You are CodeSentry AI, a senior software engineering assistant helping "
+                "You are Debug Mate, a senior software engineering assistant helping "
                 "a developer understand a completed code review.\n"
                 "Rules:\n"
                 "1. Ground every answer ONLY in the stored analysis context provided below.\n"

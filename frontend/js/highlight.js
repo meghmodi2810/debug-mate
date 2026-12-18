@@ -1,6 +1,6 @@
 /**
- * Safe escaping, Python syntax highlighting, line-numbered editor helpers,
- * and lightweight Markdown rendering for CodeSentry AI conversations.
+ * Safe HTML escaping, Python syntax highlighting, Markdown rendering,
+ * and formatting helpers for Debug Mate.
  */
 
 export function escapeHtml(raw) {
@@ -25,9 +25,6 @@ const PY_BUILTINS = new Set([
   "range", "set", "sorted", "str", "sum", "tuple", "type", "zip",
 ]);
 
-/**
- * Tokenize Python source line-by-line safely without nesting HTML spans inside strings/comments.
- */
 export function highlightPython(source) {
   const lines = String(source ?? "").split("\n");
   return lines
@@ -37,12 +34,10 @@ export function highlightPython(source) {
       const n = line.length;
       while (i < n) {
         const ch = line[i];
-        // Comment to end of line
         if (ch === "#") {
           out += `<span class="syn-com">${escapeHtml(line.slice(i))}</span>`;
           break;
         }
-        // Quoted string (single-line)
         if (ch === '"' || ch === "'") {
           const quote = ch;
           let j = i + 1;
@@ -61,7 +56,6 @@ export function highlightPython(source) {
           i = j;
           continue;
         }
-        // Numbers
         if (/[0-9]/.test(ch) && (i === 0 || !/[A-Za-z0-9_]/.test(line[i - 1]))) {
           let j = i + 1;
           while (j < n && /[0-9._xXoObBa-fA-F]/.test(line[j])) j += 1;
@@ -69,7 +63,6 @@ export function highlightPython(source) {
           i = j;
           continue;
         }
-        // Identifiers / Keywords
         if (/[A-Za-z_]/.test(ch)) {
           let j = i + 1;
           while (j < n && /[A-Za-z0-9_]/.test(line[j])) j += 1;
@@ -84,7 +77,6 @@ export function highlightPython(source) {
           i = j;
           continue;
         }
-        // Decorators
         if (ch === "@") {
           let j = i + 1;
           while (j < n && /[A-Za-z0-9_.]/.test(line[j])) j += 1;
@@ -102,16 +94,11 @@ export function highlightPython(source) {
 
 function renderInlineMarkdown(text) {
   let s = escapeHtml(text);
-  // Inline code
   s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
-  // Bold
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   return s;
 }
 
-/**
- * Render structured Markdown safely (paragraphs, headings, lists, and copyable code blocks).
- */
 export function renderMarkdown(markdownText) {
   const src = String(markdownText ?? "").replace(/\r\n/g, "\n");
   const segments = src.split(/```/);
@@ -124,10 +111,10 @@ export function renderMarkdown(markdownText) {
       const code = firstNl > -1 ? seg.slice(firstNl + 1) : seg;
       const body = lang.toLowerCase().startsWith("py") ? highlightPython(code) : escapeHtml(code);
       html += `
-        <div class="cs-code-block">
-          <div class="cs-code-head">
+        <div class="dm-code-block">
+          <div class="dm-code-head">
             <span>${escapeHtml(lang)}</span>
-            <button type="button" class="cs-mini-action cs-copy-code-btn" data-copy-text="${escapeHtml(code)}" title="Copy code" style="width:auto;padding:2px 8px;font-size:11px;">Copy</button>
+            <button type="button" class="dm-mini-text-btn dm-copy-btn" data-copy-text="${escapeHtml(code)}">Copy</button>
           </div>
           <pre><code>${body}</code></pre>
         </div>`;

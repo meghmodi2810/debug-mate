@@ -199,6 +199,8 @@ def test_sse_stream_and_redesigned_frontend_modules_serve_cleanly(tmp_path: Path
 
         index_resp = client.get("/")
         assert "What should we review today?" in index_resp.text
+        assert "Debug Mate" in index_resp.text
+        assert "CodeSentry" not in index_resp.text
         assert "no-store" in index_resp.headers.get("cache-control", "")
 
         dash_resp = client.get("/dashboard.html")
