@@ -63,6 +63,27 @@ async def test_fetch_github_python_files_extracts_safe_sources_only() -> None:
         )
 
     assert result.owner == "octocat"
+
+
+async def test_fetch_github_falls_back_when_first_archive_endpoint_returns_403() -> None:
+    fake_zip = _build_fake_repo_zip()
+    r_forbidden = MagicMock(status_code=403, headers={}, content=b"rate limit")
+    r_ok = MagicMock(status_code=200, headers={}, content=fake_zip)
+
+    mock_client = MagicMock()
+    mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+    mock_client.__aexit__ = AsyncMock(return_value=None)
+    mock_client.get = AsyncMock(side_effect=[r_forbidden, r_ok])
+
+    with patch("app.services.github_service.httpx.AsyncClient", return_value=mock_client):
+        result = await fetch_github_python_files(
+            "https://github.com/octocat/demo-repo",
+            max_files=10,
+            resolve_dns=False,
+        )
+
+    assert len(result.files) == 2
+    assert mock_client.get.await_count == 2
     assert result.repo == "demo-repo"
     paths = [item[0] for item in result.files]
     assert paths == ["src/app.py", "src/utils.py"]

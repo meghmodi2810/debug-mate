@@ -175,31 +175,47 @@ async def fetch_github_python_files(
     parsed = urlparse(canonical)
     _, owner, repo = parsed.path.split("/", 2)
 
-    zipball_url = f"https://api.github.com/repos/{owner}/{repo}/zipball"
+    # Prefer direct archive/HEAD.zip (does not consume REST API 60/hr unauthenticated quota);
+    # fall back to REST API zipball if needed.
+    candidate_urls = [
+        f"https://github.com/{owner}/{repo}/archive/HEAD.zip",
+        f"https://api.github.com/repos/{owner}/{repo}/zipball",
+    ]
     headers = {
         "Accept": "application/vnd.github+json",
         "User-Agent": "Debug-Mate-Analyzer/1.0",
     }
 
+    resp: httpx.Response | None = None
     async with httpx.AsyncClient(timeout=25.0, follow_redirects=False) as client:
-        resp = await client.get(zipball_url, headers=headers)
-        hops = 0
-        while resp.status_code in {301, 302, 303, 307, 308} and hops < 4:
-            location = resp.headers.get("location") or ""
-            redir = urlparse(location)
-            host = (redir.hostname or "").lower()
-            if redir.scheme.lower() != "https" or host not in ALLOWED_REDIRECT_HOSTS:
-                raise InputValidationError(
-                    "Blocked unsafe redirect destination while downloading repository.",
-                    status_code=400,
-                )
-            resp = await client.get(location, headers=headers)
-            hops += 1
+        for archive_url in candidate_urls:
+            resp = await client.get(archive_url, headers=headers)
+            hops = 0
+            while resp.status_code in {301, 302, 303, 307, 308} and hops < 5:
+                location = resp.headers.get("location") or ""
+                redir = urlparse(location)
+                host = (redir.hostname or "").lower()
+                if redir.scheme.lower() != "https" or host not in ALLOWED_REDIRECT_HOSTS:
+                    raise InputValidationError(
+                        "Blocked unsafe redirect destination while downloading repository.",
+                        status_code=400,
+                    )
+                resp = await client.get(location, headers=headers)
+                hops += 1
+            if resp.status_code == 200:
+                break
 
+    assert resp is not None
     if resp.status_code == 404:
         raise InputValidationError(
             f"GitHub repository '{owner}/{repo}' was not found or is private.",
             status_code=404,
+        )
+    if resp.status_code in {403, 429}:
+        raise InputValidationError(
+            f"GitHub rate-limited archive download (HTTP {resp.status_code}) for "
+            f"'{owner}/{repo}'. Wait a minute and retry, or upload a .zip archive directly.",
+            status_code=429,
         )
     if resp.status_code >= 400:
         raise InputValidationError(
