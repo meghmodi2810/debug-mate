@@ -1,6 +1,7 @@
 """Real-time CI/CD-style scan job tracking and multi-file/repository orchestration."""
 
 import asyncio
+import hashlib
 import threading
 import time
 import uuid
@@ -18,6 +19,7 @@ from app.analysis.code_parser import parse_python_code
 from app.analysis.static_analysis import run_batch_static_analysis
 from app.core.config import get_settings
 from app.core.logging import get_logger
+from app.core.redis_client import get_redis_store
 from app.database.session import get_session_factory
 from app.ml.predict import predict_findings_safe
 from app.schemas.agents import AgentFinding, FinalReviewReport
@@ -34,6 +36,7 @@ from app.services.analysis_service import SCORING_CRITERIA, compute_file_score
 from app.services.github_service import fetch_github_python_files
 from app.services.persistence_service import (
     build_feature_inputs_for_response,
+    get_analysis_detail,
     save_ai_report_to_db,
     save_static_analysis_to_db,
 )
@@ -119,6 +122,43 @@ def _default_steps() -> list[PipelineStep]:
     ]
 
 
+def _build_snapshot_unlocked(job_id: str, job: dict[str, Any]) -> ScanJobResponse:
+    elapsed = round((time.perf_counter() - job["started_at"]) * 1000.0, 1)
+    return ScanJobResponse(
+        job_id=job_id,
+        status=job["status"],
+        source_type=job["source_type"],
+        mode=job["mode"],
+        target_label=job["target_label"],
+        analysis_id=job["analysis_id"],
+        error=job["error"],
+        elapsed_ms=elapsed,
+        steps=[s.model_copy(deep=True) for s in job["steps"]],
+    )
+
+
+async def _sync_job_to_redis(job_id: str) -> None:
+    """Persist shared job snapshot to Redis and broadcast update via Pub/Sub."""
+    snapshot = get_job_status(job_id)
+    if snapshot is None:
+        return
+    store = get_redis_store()
+    cfg = get_settings()
+    payload = snapshot.model_dump(mode="json")
+    await store.set_json(f"dm:job:{job_id}", payload, ttl_seconds=cfg.redis_job_ttl_seconds)
+    await store.publish(f"dm:job_events:{job_id}", payload)
+
+
+def _schedule_job_sync(job_id: str) -> None:
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    task = loop.create_task(_sync_job_to_redis(job_id))
+    _BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_BACKGROUND_TASKS.discard)
+
+
 def _update_step(
     job_id: str,
     step_id: str,
@@ -140,26 +180,27 @@ def _update_step(
                 if log:
                     step.logs.append(log)
                 break
+    _schedule_job_sync(job_id)
 
 
 def get_job_status(job_id: str) -> ScanJobResponse | None:
-    """Return a thread-safe snapshot of a scan job by ID."""
+    """Return a thread-safe snapshot of a scan job by ID from local RAM."""
     with _JOBS_LOCK:
         job = _JOBS.get(job_id)
         if not job:
             return None
-        elapsed = round((time.perf_counter() - job["started_at"]) * 1000.0, 1)
-        return ScanJobResponse(
-            job_id=job_id,
-            status=job["status"],
-            source_type=job["source_type"],
-            mode=job["mode"],
-            target_label=job["target_label"],
-            analysis_id=job["analysis_id"],
-            error=job["error"],
-            elapsed_ms=elapsed,
-            steps=[s.model_copy(deep=True) for s in job["steps"]],
-        )
+        return _build_snapshot_unlocked(job_id, job)
+
+
+async def get_job_status_async(job_id: str) -> ScanJobResponse | None:
+    """Return job snapshot from local RAM or shared Redis store across auto-scaled instances."""
+    local = get_job_status(job_id)
+    if local is not None:
+        return local
+    data = await get_redis_store().get_json(f"dm:job:{job_id}")
+    if isinstance(data, dict):
+        return ScanJobResponse.model_validate(data)
+    return None
 
 
 def _agent_finding_to_normalized(finding: AgentFinding) -> NormalizedFinding:
@@ -319,6 +360,30 @@ async def execute_pipeline_for_submissions(
             log=f"Loaded {len(prepared_files)} validated Python file(s).",
         )
 
+    # --- Content-Addressed Deduplication Cache (SHA-256) ---
+    store = get_redis_store()
+    dedup_key: str | None = None
+    if inferred_type == "code" and len(prepared_files) == 1:
+        code_digest = hashlib.sha256(
+            f"{mode}:{prepared_files[0][0]}:{prepared_files[0][1]}".encode()
+        ).hexdigest()
+        dedup_key = f"dm:scan_dedup:{code_digest}"
+        cached = await store.get_json(dedup_key)
+        if isinstance(cached, dict) and cached.get("analysis_id"):
+            with get_session_factory()() as db:
+                existing = get_analysis_detail(db, str(cached["analysis_id"]))
+            if existing is not None and cached.get("analysis_response"):
+                for sid in ("static_analysis", "code_analyzer", "specialists", "supervisor"):
+                    _step(sid, status="skipped", log="Cache hit (SHA-256): skipped duplicate scan.")
+                _step(
+                    "persist",
+                    status="completed",
+                    duration_ms=0.0,
+                    log=f"Returned cached review ({existing.analysis_id[:8]}).",
+                )
+                logger.info("scan_dedup_cache_hit", analysis_id=existing.analysis_id, mode=mode)
+                return AnalysisResponse.model_validate(cached["analysis_response"]), None
+
     # --- STEP 3: Batch AST & Static Analysis ---
     t0 = time.perf_counter()
     _step(
@@ -429,6 +494,16 @@ async def execute_pipeline_for_submissions(
                 title=title,
                 submission_type=inferred_type,
                 input_preview=computed_preview,
+            )
+        await store.delete_keys("dm:cache:history")
+        if dedup_key is not None:
+            await store.set_json(
+                dedup_key,
+                {
+                    "analysis_id": response.analysis_id,
+                    "analysis_response": response.model_dump(mode="json"),
+                },
+                ttl_seconds=settings.redis_scan_cache_ttl_seconds,
             )
         _step(
             "persist",
@@ -665,6 +740,16 @@ async def execute_pipeline_for_submissions(
         scoring_criteria=SCORING_CRITERIA,
         duration_ms=total_duration_ms,
     )
+    await store.delete_keys("dm:cache:history")
+    if dedup_key is not None:
+        await store.set_json(
+            dedup_key,
+            {
+                "analysis_id": api_resp.analysis_id,
+                "analysis_response": api_resp.model_dump(mode="json"),
+            },
+            ttl_seconds=settings.redis_scan_cache_ttl_seconds,
+        )
     return api_resp, report
 
 
@@ -695,8 +780,11 @@ def start_scan_job(
             "steps": _default_steps(),
         }
 
+    _schedule_job_sync(job_id)
+
     async def _runner() -> None:
         try:
+            await _sync_job_to_redis(job_id)
             resp, _ = await execute_pipeline_for_submissions(
                 submissions=submissions,
                 pre_validated_files=pre_validated_files,
@@ -711,6 +799,7 @@ def start_scan_job(
             with _JOBS_LOCK:
                 _JOBS[job_id]["status"] = "completed"
                 _JOBS[job_id]["analysis_id"] = resp.analysis_id
+            await _sync_job_to_redis(job_id)
             if app_state is not None and hasattr(app_state, "total_analyses"):
                 app_state.total_analyses += 1
         except InputValidationError as exc:
@@ -722,6 +811,7 @@ def start_scan_job(
                     if step.status == "running":
                         step.status = "failed"
                         step.logs.append(exc.message)
+            await _sync_job_to_redis(job_id)
         except Exception as exc:
             logger.exception("scan_job_failed", job_id=job_id, error=str(exc))
             with _JOBS_LOCK:
@@ -731,6 +821,7 @@ def start_scan_job(
                     if step.status == "running":
                         step.status = "failed"
                         step.logs.append(str(exc))
+            await _sync_job_to_redis(job_id)
 
     task = asyncio.create_task(_runner())
     _BACKGROUND_TASKS.add(task)

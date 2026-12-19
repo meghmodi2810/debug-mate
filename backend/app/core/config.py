@@ -57,6 +57,11 @@ class Settings(BaseSettings):
 
     # Database & RAG
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/debug_mate"
+    redis_url: str = Field(default="")
+    redis_cache_ttl_seconds: int = 300
+    redis_scan_cache_ttl_seconds: int = 3600
+    redis_job_ttl_seconds: int = 3600
+    rate_limit_requests_per_minute: int = 30
     vector_store_backend: Literal["chroma", "pgvector"] = "chroma"
     chroma_persist_dir: str = "./chroma_db"
     chroma_collection_name: str = "debug_mate_docs"

@@ -13,6 +13,8 @@ class HealthResponse(BaseModel):
     app_name: str
     version: str
     environment: str
+    redis_connected: bool = False
+    redis_backend: str = "in-memory fallback"
     timestamp: datetime
 
 

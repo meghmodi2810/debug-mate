@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Request
 
 from app.core.config import get_settings
+from app.core.redis_client import get_redis_store
 from app.schemas.health import HealthResponse, MetricsResponse
 
 router = APIRouter(tags=["System"])
@@ -15,11 +16,15 @@ router = APIRouter(tags=["System"])
 async def health_check() -> HealthResponse:
     """Verify the backend service is running and responsive."""
     settings = get_settings()
+    store = get_redis_store()
+    redis_ok = await store.ping()
     return HealthResponse(
         status="ok",
         app_name=settings.app_name,
         version=settings.app_version,
         environment=settings.app_env,
+        redis_connected=redis_ok,
+        redis_backend=store.backend_label,
         timestamp=datetime.now(UTC),
     )
 

@@ -7,6 +7,8 @@ from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.analysis.report_generator import generate_pdf_report
+from app.core.config import get_settings
+from app.core.redis_client import get_redis_store
 from app.database.models import AnalysisRecord
 from app.database.session import get_db
 from app.llm.providers import ProviderError, ProviderNotConfiguredError
@@ -40,7 +42,22 @@ async def get_history(
     status: str | None = Query(default=None),
 ) -> HistoryResponse:
     """Return dashboard KPI totals, chart series, and persisted analysis history."""
-    return list_history_and_dashboard(db, limit=limit, search=search, status=status)
+    is_default = limit == 50 and not search and not status
+    store = get_redis_store()
+    if is_default:
+        cached = await store.get_json("dm:cache:history")
+        if isinstance(cached, dict):
+            return HistoryResponse.model_validate(cached)
+
+    result = list_history_and_dashboard(db, limit=limit, search=search, status=status)
+    if is_default:
+        cfg = get_settings()
+        await store.set_json(
+            "dm:cache:history",
+            result.model_dump(mode="json"),
+            ttl_seconds=cfg.redis_cache_ttl_seconds,
+        )
+    return result
 
 
 @router.get(
@@ -53,9 +70,21 @@ async def get_analysis_by_id(
     db: Annotated[Session, Depends(get_db)],
 ) -> AnalysisDetailResponse:
     """Fetch a single persisted analysis with detailed findings and citations."""
+    store = get_redis_store()
+    cache_key = f"dm:cache:analysis:{analysis_id}"
+    cached = await store.get_json(cache_key)
+    if isinstance(cached, dict):
+        return AnalysisDetailResponse.model_validate(cached)
+
     detail = get_analysis_detail(db, analysis_id)
     if detail is None:
         raise HTTPException(status_code=404, detail=f"Analysis '{analysis_id}' not found.")
+    cfg = get_settings()
+    await store.set_json(
+        cache_key,
+        detail.model_dump(mode="json"),
+        ttl_seconds=cfg.redis_cache_ttl_seconds,
+    )
     return detail
 
 
@@ -73,6 +102,7 @@ async def delete_analysis_by_id(
         raise HTTPException(status_code=404, detail=f"Analysis '{analysis_id}' not found.")
     db.delete(record)
     db.commit()
+    await get_redis_store().delete_keys("dm:cache:history", f"dm:cache:analysis:{analysis_id}")
     return {"deleted": True}
 
 
@@ -112,6 +142,7 @@ async def rename_analysis_by_id(
     updated = rename_analysis_conversation(db, analysis_id, payload.title)
     if updated is None:
         raise HTTPException(status_code=404, detail=f"Analysis '{analysis_id}' not found.")
+    await get_redis_store().delete_keys("dm:cache:history", f"dm:cache:analysis:{analysis_id}")
     return updated
 
 
@@ -154,6 +185,7 @@ async def followup_analysis_chat(
     )
     if saved is None:
         raise HTTPException(status_code=404, detail=f"Analysis '{analysis_id}' not found.")
+    await get_redis_store().delete_keys(f"dm:cache:analysis:{analysis_id}")
     user_msg, assistant_msg = saved
     return FollowUpChatResponse(
         analysis_id=analysis_id,

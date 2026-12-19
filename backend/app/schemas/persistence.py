@@ -119,6 +119,7 @@ class SettingsResponse(BaseModel):
     default_primary_llm: ProviderName
     providers: list[ProviderHealthInfo]
     database_backend: str
+    redis_backend: str = "in-memory fallback"
     mlflow_model_name: str
     mlflow_model_version: str
     langsmith_tracing: bool

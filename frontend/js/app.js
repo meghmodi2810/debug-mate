@@ -699,7 +699,7 @@ async function loadSettingsView() {
         </div>`
       )
       .join("");
-    el.settingsRuntimeInfo.textContent = `Database: ${cfg.database_backend} • MLflow: ${cfg.mlflow_model_name} (${cfg.mlflow_model_version}) • Env: ${cfg.environment}`;
+    el.settingsRuntimeInfo.textContent = `Database: ${cfg.database_backend} • Redis: ${cfg.redis_backend || "in-memory"} • MLflow: ${cfg.mlflow_model_name} (${cfg.mlflow_model_version}) • Env: ${cfg.environment}`;
   } catch (err) {
     el.settingsStatusBanner.textContent = `Failed to load settings: ${err.message}`;
     el.settingsStatusBanner.className = "small text-danger";

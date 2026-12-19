@@ -18,6 +18,7 @@ from app.api.routes.history import router as history_router
 from app.api.routes.settings import router as settings_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
+from app.core.redis_client import get_redis_store
 from app.database.session import init_database
 
 logger = get_logger(__name__)
@@ -49,6 +50,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         json_logs=settings.app_env == "production",
     )
     _, db_backend = init_database(settings=settings)
+    redis_backend = await get_redis_store().init(settings)
     app.state.started_at = time.monotonic()
     app.state.total_requests = 0
     app.state.total_analyses = 0
@@ -63,8 +65,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         version=settings.app_version,
         environment=settings.app_env,
         database_backend=db_backend,
+        redis_backend=redis_backend,
     )
     yield
+    await get_redis_store().close()
     if warmup_task is not None and not warmup_task.done():
         warmup_task.cancel()
     logger.info("application_shutdown", app_name=settings.app_name)

@@ -60,6 +60,7 @@
 - [x] Complete unit, integration, and AI evaluation test suites (`backend/tests/conftest.py`, `test_phase8_readiness.py` + DB isolation)
 - [x] Create `backend/Dockerfile` (non-root Python slim) & `deployment/docker-compose.yml` (+ `.dockerignore`)
 - [x] Configure GitHub Actions CI workflow (`.github/workflows/ci.yml`)
+- [x] Implement distributed Redis layer (`backend/app/core/redis_client.py`, `job_manager.py`, `analyze.py`, `history.py`) for shared job state, SSE Pub/Sub streaming, SHA-256 scan deduplication, cache-aside history/detail, and sliding-window rate limiting + wire live AWS RDS PostgreSQL & Upstash Redis (`redis (tls)`)
 
 ## Phase 9: AWS Deployment & Monitoring (Days 24–27)
 - [ ] Configure IAM, VPC/networking, ALB, Secrets Manager, S3, RDS PostgreSQL

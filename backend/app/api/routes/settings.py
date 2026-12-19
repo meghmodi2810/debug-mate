@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.redis_client import get_redis_store
 from app.database.models import ModelConfiguration
 from app.database.session import get_active_db_backend, get_db
 from app.llm.providers import list_provider_health
@@ -23,6 +24,7 @@ def _build_settings_response() -> SettingsResponse:
         default_primary_llm=cfg.default_primary_llm,
         providers=list_provider_health(cfg),
         database_backend=get_active_db_backend(),
+        redis_backend=get_redis_store().backend_label,
         mlflow_model_name=cfg.mlflow_model_name,
         mlflow_model_version=cfg.mlflow_model_version,
         langsmith_tracing=cfg.langsmith_tracing,

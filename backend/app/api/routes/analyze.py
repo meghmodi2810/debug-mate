@@ -1,6 +1,7 @@
 """Code, file, and GitHub repository analysis API routes + live CI/CD job endpoints."""
 
 import asyncio
+import json
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -9,6 +10,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.redis_client import get_redis_store
 from app.database.session import get_db
 from app.ml.predict import predict_findings_safe
 from app.schemas.analysis import (
@@ -22,7 +24,7 @@ from app.services.github_service import extract_python_files_from_zip_bytes
 from app.services.job_manager import (
     ScanJobResponse,
     execute_pipeline_for_submissions,
-    get_job_status,
+    get_job_status_async,
     start_scan_job,
 )
 from app.services.persistence_service import (
@@ -36,6 +38,25 @@ from app.utils.validators import (
 )
 
 router = APIRouter(prefix="/analyze", tags=["Analysis"])
+
+
+async def enforce_analyze_rate_limit(request: Request) -> None:
+    """Apply distributed Redis sliding-window rate limiting on expensive analysis routes."""
+    cfg = get_settings()
+    limit = max(1, cfg.rate_limit_requests_per_minute)
+    forwarded_for = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    client_ip = forwarded_for or (request.client.host if request.client else "unknown")
+    allowed, _remaining, retry_after = await get_redis_store().check_rate_limit(
+        f"analyze:{client_ip}",
+        limit=limit,
+        window_seconds=60,
+    )
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Rate limit exceeded ({limit} analyses/minute). Retry in {retry_after}s.",
+            headers={"Retry-After": str(retry_after)},
+        )
 
 
 async def _split_and_expand_uploads(
@@ -95,6 +116,7 @@ async def _split_and_expand_uploads(
 @router.post(
     "/code",
     response_model=AnalysisResponse,
+    dependencies=[Depends(enforce_analyze_rate_limit)],
     summary="Analyze submitted Python code (quick static or full AI review)",
 )
 async def analyze_code(
@@ -129,6 +151,7 @@ async def analyze_code(
                 submission_type="code",
                 input_preview="\n".join(payload.code.splitlines()[:16])[:800],
             )
+            await get_redis_store().delete_keys("dm:cache:history")
         else:
             response, _ = await execute_pipeline_for_submissions(
                 submissions=[(payload.filename, payload.code)],
@@ -147,6 +170,7 @@ async def analyze_code(
 @router.post(
     "/file",
     response_model=AnalysisResponse,
+    dependencies=[Depends(enforce_analyze_rate_limit)],
     summary="Upload and analyze one or more Python source files",
 )
 async def analyze_files(
@@ -186,6 +210,7 @@ async def analyze_files(
                 title=label,
                 submission_type=source_kind,
             )
+            await get_redis_store().delete_keys("dm:cache:history")
         else:
             response, _ = await execute_pipeline_for_submissions(
                 submissions=regular_subs,
@@ -205,6 +230,7 @@ async def analyze_files(
 @router.post(
     "/repository",
     response_model=AnalysisResponse,
+    dependencies=[Depends(enforce_analyze_rate_limit)],
     summary="Analyze a public GitHub repository",
 )
 async def analyze_repository(
@@ -230,6 +256,7 @@ async def analyze_repository(
     "/jobs/code",
     response_model=JobStartResponse,
     status_code=202,
+    dependencies=[Depends(enforce_analyze_rate_limit)],
     summary="Start an asynchronous CI/CD code scan job",
 )
 async def start_code_job(payload: CodeAnalyzeRequest, request: Request) -> JobStartResponse:
@@ -249,6 +276,7 @@ async def start_code_job(payload: CodeAnalyzeRequest, request: Request) -> JobSt
     "/jobs/file",
     response_model=JobStartResponse,
     status_code=202,
+    dependencies=[Depends(enforce_analyze_rate_limit)],
     summary="Start an asynchronous CI/CD file or ZIP upload scan job",
 )
 async def start_file_job(
@@ -283,6 +311,7 @@ async def start_file_job(
     "/jobs/repository",
     response_model=JobStartResponse,
     status_code=202,
+    dependencies=[Depends(enforce_analyze_rate_limit)],
     summary="Start an asynchronous CI/CD GitHub repository scan job",
 )
 async def start_repository_job(
@@ -313,7 +342,7 @@ async def start_repository_job(
 )
 async def poll_scan_job(job_id: str) -> ScanJobResponse:
     """Return live step statuses, durations, logs, and final analysis_id."""
-    snapshot = get_job_status(job_id)
+    snapshot = await get_job_status_async(job_id)
     if snapshot is None:
         raise HTTPException(status_code=404, detail=f"Scan job '{job_id}' not found.")
     return snapshot
@@ -324,16 +353,36 @@ async def poll_scan_job(job_id: str) -> ScanJobResponse:
     summary="Stream real-time Server-Sent Events (SSE) for a scan job",
 )
 async def stream_scan_job(job_id: str, request: Request) -> StreamingResponse:
-    """Emit Server-Sent Events whenever pipeline steps or job state change."""
-    if get_job_status(job_id) is None:
+    """Emit SSE updates via Redis Pub/Sub (multi-node) or local async polling fallback."""
+    initial = await get_job_status_async(job_id)
+    if initial is None:
         raise HTTPException(status_code=404, detail=f"Scan job '{job_id}' not found.")
 
+    store = get_redis_store()
+
     async def _event_generator():
-        last_payload = ""
+        last_payload = initial.model_dump_json()
+        yield f"event: step\ndata: {last_payload}\n\n"
+        if initial.status in {"completed", "failed"}:
+            return
+
+        if store.is_redis_connected:
+            async for event in store.subscribe(f"dm:job_events:{job_id}"):
+                if await request.is_disconnected():
+                    break
+                if event:
+                    payload = json.dumps(event)
+                    if payload != last_payload:
+                        last_payload = payload
+                        yield f"event: step\ndata: {payload}\n\n"
+                    if event.get("status") in {"completed", "failed"}:
+                        break
+            return
+
         while True:
             if await request.is_disconnected():
                 break
-            snapshot = get_job_status(job_id)
+            snapshot = await get_job_status_async(job_id)
             if snapshot is None:
                 break
             payload = snapshot.model_dump_json()
