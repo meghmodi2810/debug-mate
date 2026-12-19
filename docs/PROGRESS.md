@@ -59,7 +59,7 @@
 ## Phase 8: Testing, Docker & CI/CD (Days 21–23)
 - [x] Complete unit, integration, and AI evaluation test suites (`backend/tests/conftest.py`, `test_phase8_readiness.py` + DB isolation)
 - [x] Create `backend/Dockerfile` (non-root Python slim) & `deployment/docker-compose.yml` (+ `.dockerignore`)
-- [x] Configure GitHub Actions CI workflow (`deployment/github-actions/ci.yml` & `.github/workflows/ci.yml`)
+- [x] Configure GitHub Actions CI workflow (`.github/workflows/ci.yml`)
 
 ## Phase 9: AWS Deployment & Monitoring (Days 24–27)
 - [ ] Configure IAM, VPC/networking, ALB, Secrets Manager, S3, RDS PostgreSQL

@@ -73,13 +73,16 @@ def test_docker_and_ci_artifacts_follow_security_standards() -> None:
     dockerignore = (REPO_ROOT / ".dockerignore").read_text(encoding="utf-8")
     assert ".env" in dockerignore
     assert "*.db" in dockerignore
+    assert "credentials/" in dockerignore
+
+    gitignore = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8")
+    assert "credentials/" in gitignore
+    assert "*accessKeys*.csv" in gitignore
 
     compose = (REPO_ROOT / "deployment" / "docker-compose.yml").read_text(encoding="utf-8")
     assert "pg_isready" in compose
     assert "backend/Dockerfile" in compose
 
-    ci_doc = (REPO_ROOT / "deployment" / "github-actions" / "ci.yml").read_text(encoding="utf-8")
     ci_gh = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    assert "ruff check backend" in ci_doc
-    assert "mypy backend/app" in ci_doc
-    assert ci_doc == ci_gh
+    assert "ruff check backend" in ci_gh
+    assert "mypy backend/app" in ci_gh

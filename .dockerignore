@@ -5,6 +5,11 @@ __pycache__/
 .env
 .env.*
 !.env.example
+credentials/
+*accessKeys*.csv
+*_credentials.csv
+*.pem
+*.key
 *.db
 *.sqlite
 *.sqlite3
