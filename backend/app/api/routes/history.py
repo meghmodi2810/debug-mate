@@ -26,6 +26,7 @@ from app.services.persistence_service import (
     list_history_and_dashboard,
     rename_analysis_conversation,
 )
+from app.services.s3_service import archive_pdf_report_to_s3, fetch_archived_pdf_from_s3
 
 router = APIRouter(tags=["History & Reports"])
 
@@ -119,7 +120,18 @@ async def download_pdf_report(
     if detail is None:
         raise HTTPException(status_code=404, detail=f"Analysis '{analysis_id}' not found.")
 
-    pdf_bytes = generate_pdf_report(detail)
+    record = db.get(AnalysisRecord, analysis_id)
+    pdf_bytes: bytes | None = None
+    if record is not None and record.report is not None and record.report.report_file_path:
+        pdf_bytes = await fetch_archived_pdf_from_s3(record.report.report_file_path)
+
+    if pdf_bytes is None:
+        pdf_bytes = generate_pdf_report(detail)
+        s3_uri = await archive_pdf_report_to_s3(analysis_id, pdf_bytes)
+        if s3_uri and record is not None and record.report is not None:
+            record.report.report_file_path = s3_uri
+            db.commit()
+
     filename = f"debug-mate-report-{analysis_id[:8]}.pdf"
     return Response(
         content=pdf_bytes,

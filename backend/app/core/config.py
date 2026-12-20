@@ -74,6 +74,10 @@ class Settings(BaseSettings):
     mlflow_model_name: str = "finding-classifier"
     mlflow_model_version: str = "1"
 
+    # AWS Cloud Storage (Optional in local dev, enabled in production)
+    aws_region: str = "ap-south-1"
+    s3_bucket_name: str = Field(default="")
+
     @property
     def cors_origins_list(self) -> list[str]:
         """Parse comma-separated CORS origins into a clean list."""
