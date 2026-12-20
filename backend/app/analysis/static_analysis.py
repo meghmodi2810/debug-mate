@@ -550,7 +550,11 @@ async def run_static_analysis(
     )
 
     with tempfile.TemporaryDirectory(prefix="debugmate_sa_") as tmp_dir:
-        target_path = Path(tmp_dir) / filename
+        base_dir = Path(tmp_dir).resolve()
+        target_path = (base_dir / filename).resolve()
+        if not target_path.is_relative_to(base_dir):
+            raise ValueError(f"Unsafe relative path: {filename}")
+        target_path.parent.mkdir(parents=True, exist_ok=True)
         target_path.write_text(source, encoding="utf-8")
 
         ruff_args = [
@@ -757,10 +761,12 @@ async def run_batch_static_analysis(
     ]
 
     with tempfile.TemporaryDirectory(prefix="debugmate_repo_sa_") as tmp_dir:
-        base_dir = Path(tmp_dir)
+        base_dir = Path(tmp_dir).resolve()
         written_paths: list[str] = []
         for rel_path, source, _ in files:
-            dest = base_dir / rel_path
+            dest = (base_dir / rel_path).resolve()
+            if not dest.is_relative_to(base_dir):
+                raise ValueError(f"Unsafe relative path: {rel_path}")
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text(source, encoding="utf-8")
             written_paths.append(str(dest))

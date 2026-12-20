@@ -61,3 +61,17 @@ async def test_static_analysis_syntax_error_emits_critical_ast_finding() -> None
         f.tool == "ast_parser" and f.rule_id == "SYNTAX-ERROR" and f.severity == "critical"
         for f in findings
     )
+
+
+async def test_static_analysis_handles_nested_repo_paths() -> None:
+    source = (
+        "import hashlib\n\n"
+        "def digest(x: str) -> str:\n"
+        "    return hashlib.md5(x.encode()).hexdigest()\n"
+    )
+    rel_path = "python-strings-searching-cleanup/solution.py"
+    structure = parse_python_code(source, filename=rel_path)
+    findings, statuses = await run_static_analysis(source, rel_path, structure)
+
+    assert any(s.status == "completed" for s in statuses)
+    assert any(f.file_path == rel_path for f in findings)
