@@ -16,9 +16,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python runtime dependencies
+# Install Python runtime dependencies (CPU-only PyTorch avoids 2+ GB CUDA layers in ECR)
 COPY backend/requirements.txt /app/backend/requirements.txt
-RUN pip install --upgrade pip && pip install --no-cache-dir -r /app/backend/requirements.txt
+RUN pip install --upgrade pip \
+    && pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch \
+    && pip install --no-cache-dir -r /app/backend/requirements.txt
 
 # Copy application code, frontend assets, knowledge base, and ML artifacts
 COPY backend /app/backend
