@@ -69,7 +69,7 @@ jobs:
 
       - name: Check out repository
         if: steps.check-aws.outputs.enabled == 'true'
-        uses: aws-actions/checkout@v4
+        uses: actions/checkout@v4
 
       - name: Configure AWS credentials via GitHub OIDC
         if: steps.check-aws.outputs.enabled == 'true'
