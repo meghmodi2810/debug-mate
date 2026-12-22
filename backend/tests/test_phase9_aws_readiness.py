@@ -96,8 +96,12 @@ def test_aws_deployment_policies_and_userdata_valid() -> None:
     aws_dir = REPO_ROOT / "deployment" / "aws"
     ec2_policy = json.loads((aws_dir / "iam-ec2-policy.json").read_text(encoding="utf-8"))
     gh_policy = json.loads((aws_dir / "iam-github-deploy-policy.json").read_text(encoding="utf-8"))
+    trust_policy = json.loads(
+        (aws_dir / "iam-github-oidc-trust-policy.json").read_text(encoding="utf-8")
+    )
     assert len(ec2_policy["Statement"]) == 4
     assert len(gh_policy["Statement"]) == 3
+    assert trust_policy["Statement"][0]["Action"] == "sts:AssumeRoleWithWebIdentity"
 
     userdata = (aws_dir / "ec2-user-data.sh").read_text(encoding="utf-8")
     assert "/swapfile" in userdata
