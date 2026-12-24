@@ -1,7 +1,7 @@
 #!/bin/bash
 # Amazon Linux 2023 EC2 Auto Scaling User Data for Debug Mate
-# Replace AWS_REGION, AWS_ACCOUNT_ID, ECR_REPO, and SSM_PREFIX if customized.
 set -euxo pipefail
+exec > >(tee /var/log/user-data.log | logger -t user-data -s 2>/dev/console) 2>&1
 
 AWS_REGION="ap-south-1"
 ECR_REPO="debug-mate-api"
@@ -17,8 +17,7 @@ if [ ! -f /swapfile ]; then
   echo "/swapfile swap swap defaults 0 0" >> /etc/fstab
 fi
 
-# 2. Install & start Docker
-dnf update -y
+# 2. Install & start Docker quickly (skip full OS upgrade to save t3.micro boot time/CPU)
 dnf install -y docker
 systemctl enable docker
 systemctl start docker
@@ -28,15 +27,21 @@ aws ssm get-parameters-by-path \
   --region "${AWS_REGION}" \
   --path "${SSM_PREFIX}" \
   --with-decryption \
-  --output json | python3 -c '
-import json, sys
-data = json.load(sys.stdin).get("Parameters", [])
+  --output json > /tmp/ssm_params.json
+
+python3 - <<'PYEOF'
+import json
+
+with open("/tmp/ssm_params.json", encoding="utf-8") as src:
+    data = json.load(src).get("Parameters", [])
+
 with open("/etc/debug-mate.env", "w", encoding="utf-8") as fh:
     for p in data:
         key = p["Name"].rsplit("/", 1)[-1]
         val = p["Value"].replace("\n", "").strip().strip('"').strip("'")
         fh.write(f"{key}={val}\n")
-'
+PYEOF
+rm -f /tmp/ssm_params.json
 chmod 600 /etc/debug-mate.env
 
 # 4. Log in to Amazon ECR and pull the latest Debug Mate container
