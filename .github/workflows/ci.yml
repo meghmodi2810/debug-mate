@@ -60,31 +60,41 @@ jobs:
       - name: Check AWS deploy secret
         id: check-aws
         run: |
-          if [ -z "${{ secrets.AWS_DEPLOY_ROLE_ARN }}" ]; then
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "AWS_DEPLOY_ROLE_ARN secret is not set at repository level; skipping ECR push."
+          if [ -n "${{ secrets.AWS_ACCESS_KEY_ID }}" ] && [ -n "${{ secrets.AWS_SECRET_ACCESS_KEY }}" ]; then
+            echo "mode=keys" >> "$GITHUB_OUTPUT"
+          elif [ -n "${{ secrets.AWS_DEPLOY_ROLE_ARN }}" ]; then
+            echo "mode=oidc" >> "$GITHUB_OUTPUT"
           else
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+            echo "No AWS deploy secrets set at repository level; skipping ECR push."
           fi
 
       - name: Check out repository
-        if: steps.check-aws.outputs.enabled == 'true'
+        if: steps.check-aws.outputs.mode != 'none'
         uses: actions/checkout@v4
 
+      - name: Configure AWS credentials via Access Keys
+        if: steps.check-aws.outputs.mode == 'keys'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+
       - name: Configure AWS credentials via GitHub OIDC
-        if: steps.check-aws.outputs.enabled == 'true'
+        if: steps.check-aws.outputs.mode == 'oidc'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
 
       - name: Log in to Amazon ECR
-        if: steps.check-aws.outputs.enabled == 'true'
+        if: steps.check-aws.outputs.mode != 'none'
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
       - name: Build and push Debug Mate container to ECR
-        if: steps.check-aws.outputs.enabled == 'true'
+        if: steps.check-aws.outputs.mode != 'none'
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
           ECR_REPO: ${{ vars.AWS_ECR_REPO || 'debug-mate-api' }}
@@ -95,7 +105,7 @@ jobs:
           docker push "${ECR_REGISTRY}/${ECR_REPO}:latest"
 
       - name: Trigger EC2 Auto Scaling rolling refresh (optional)
-        if: steps.check-aws.outputs.enabled == 'true' && vars.AWS_ASG_NAME != ''
+        if: steps.check-aws.outputs.mode != 'none' && vars.AWS_ASG_NAME != ''
         run: |
           aws autoscaling start-instance-refresh \
             --auto-scaling-group-name "${{ vars.AWS_ASG_NAME }}" \
