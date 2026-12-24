@@ -34,7 +34,7 @@ data = json.load(sys.stdin).get("Parameters", [])
 with open("/etc/debug-mate.env", "w", encoding="utf-8") as fh:
     for p in data:
         key = p["Name"].rsplit("/", 1)[-1]
-        val = p["Value"].replace("\n", "")
+        val = p["Value"].replace("\n", "").strip().strip('"').strip("'")
         fh.write(f"{key}={val}\n")
 '
 chmod 600 /etc/debug-mate.env
