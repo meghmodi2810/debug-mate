@@ -91,6 +91,94 @@ async def test_supervisor_rejects_invalid_lines_strips_fake_urls_and_deduplicate
     ]
 
 
+async def test_supervisor_deduplicates_cross_tool_syntax_duplicates() -> None:
+    supervisor = ReviewSupervisorAgent(
+        settings=Settings(_env_file=None, google_api_key="", groq_api_key="", openai_api_key="")
+    )
+    code = "def method2(aVariable: str) -> None:\nprint('broken')\n"
+
+    candidates = [
+        AgentFinding(
+            finding_id="ast-1",
+            agent_type="bug_detector",
+            category="bug",
+            severity="critical",
+            file_path="app.py",
+            line_number=2,
+            title="Python SyntaxError",
+            description="expected an indented block",
+            recommendation="Fix syntax.",
+            confidence=0.99,
+            confirmed_by_tool=True,
+            tool_reference="ast_parser:SYNTAX-ERROR",
+        ),
+        AgentFinding(
+            finding_id="pylint-1",
+            agent_type="bug_detector",
+            category="bug",
+            severity="high",
+            file_path="app.py",
+            line_number=2,
+            title="Pylint syntax-error",
+            description="Parsing failed: expected an indented block",
+            recommendation="Address Pylint E0001.",
+            confidence=0.9,
+            confirmed_by_tool=True,
+            tool_reference="pylint:E0001",
+        ),
+        AgentFinding(
+            finding_id="ruff-1",
+            agent_type="optimization_agent",
+            category="maintainability",
+            severity="low",
+            file_path="app.py",
+            line_number=2,
+            title="Ruff invalid-syntax",
+            description="Expected an indented block",
+            recommendation="Resolve Ruff invalid-syntax.",
+            confidence=0.9,
+            confirmed_by_tool=True,
+            tool_reference="ruff:invalid-syntax",
+        ),
+        AgentFinding(
+            finding_id="ai-1",
+            agent_type="bug_detector",
+            category="maintainability",
+            severity="high",
+            file_path="app.py",
+            line_number=2,
+            title="Missing indentation after function definition",
+            description="The print body is not indented.",
+            recommendation="Indent the print statement by four spaces under def method2().",
+            confidence=0.9,
+            confirmed_by_tool=False,
+        ),
+    ]
+
+    verification, report, _ = await supervisor.review(
+        analysis_id="syn-dedup-1",
+        filename="app.py",
+        code=code,
+        code_structure=None,
+        code_analysis=None,
+        static_findings=[],
+        bug_findings=candidates[:2],
+        security_findings=[],
+        optimization_findings=candidates[2:],
+        rag_citations=[],
+        retry_count=0,
+        max_retries=1,
+        errors=[],
+        use_llm=False,
+    )
+
+    assert len(report.findings) == 1
+    assert report.findings[0].severity == "critical"
+    assert report.findings[0].confirmed_by_tool is True
+    assert "four spaces" in report.findings[0].recommendation
+    assert verification.deduplicated_count == 3
+
+
 async def test_workflow_bounded_conditional_reanalysis_routing() -> None:
     low_conf_critical = AgentFinding(
         finding_id="ai-uncertain-crit",

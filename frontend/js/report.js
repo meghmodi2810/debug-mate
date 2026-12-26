@@ -232,71 +232,111 @@ export function mountInChatReport(containerEl, detail) {
                 <div class="small fw-semibold mb-2">Category Breakdown</div>
                 <div class="dm-chart-canvas"><canvas id="${catChartId}"></canvas></div>
               </div>
-            </div>
-            <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
-              <span class="small fw-semibold">Findings</span>
-              <div class="dm-segmented" role="group" aria-label="Filter findings">
-                <button type="button" class="dm-seg-btn active" data-sev-filter="all">All (${findings.length})</button>
-                <button type="button" class="dm-seg-btn" data-sev-filter="critical">Critical (${detail.severity_counts?.critical || 0})</button>
-                <button type="button" class="dm-seg-btn" data-sev-filter="high">High (${detail.severity_counts?.high || 0})</button>
-                <button type="button" class="dm-seg-btn" data-sev-filter="medium">Medium (${detail.severity_counts?.medium || 0})</button>
-                <button type="button" class="dm-seg-btn" data-sev-filter="low">Low (${detail.severity_counts?.low || 0})</button>
-              </div>
             </div>`
           : `<div class="dm-card small" style="color: var(--dm-text-muted);">Clean scan — 0 findings detected across all tools and review agents.</div>`
       }
 
-      ${buildSection({
-        id: `dm_bugs_${suffix}`,
-        title: "Bug Detection Findings",
-        count: bugs.length,
-        open: bugs.length > 0,
-        bodyHtml: bugs.length
-          ? bugs.map((f) => renderFindingRow(f)).join("")
-          : '<div class="small py-2" style="color: var(--dm-text-muted);">No bug findings reported.</div>',
-      })}
+      <div class="d-flex align-items-center justify-content-between">
+        <button
+          id="dm_details_btn_${suffix}"
+          class="dm-btn-secondary"
+          type="button"
+          data-bs-toggle="collapse"
+          data-bs-target="#dm_details_wrap_${suffix}"
+          aria-expanded="false"
+          aria-controls="dm_details_wrap_${suffix}"
+        >
+          <span>Show details (${findings.length} finding${findings.length === 1 ? "" : "s"})</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="6 9 12 15 18 9"/>
+          </svg>
+        </button>
+      </div>
 
-      ${buildSection({
-        id: `dm_sec_${suffix}`,
-        title: "Security Analysis (Tool vs AI)",
-        count: sec.length,
-        open: sec.length > 0,
-        bodyHtml: sec.length
-          ? sec.map((f) => renderFindingRow(f, { isSecurity: true })).join("")
-          : '<div class="small py-2" style="color: var(--dm-text-muted);">No security vulnerabilities detected.</div>',
-      })}
+      <div id="dm_details_wrap_${suffix}" class="collapse">
+        <div class="d-flex flex-column gap-3">
+          ${
+            hasFindings
+              ? `<div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                  <span class="small fw-semibold">Detailed Findings</span>
+                  <div class="dm-segmented" role="group" aria-label="Filter findings">
+                    <button type="button" class="dm-seg-btn active" data-sev-filter="all">All (${findings.length})</button>
+                    <button type="button" class="dm-seg-btn" data-sev-filter="critical">Critical (${detail.severity_counts?.critical || 0})</button>
+                    <button type="button" class="dm-seg-btn" data-sev-filter="high">High (${detail.severity_counts?.high || 0})</button>
+                    <button type="button" class="dm-seg-btn" data-sev-filter="medium">Medium (${detail.severity_counts?.medium || 0})</button>
+                    <button type="button" class="dm-seg-btn" data-sev-filter="low">Low (${detail.severity_counts?.low || 0})</button>
+                  </div>
+                </div>`
+              : ""
+          }
 
-      ${buildSection({
-        id: `dm_opt_${suffix}`,
-        title: "Optimization Recommendations",
-        count: opt.length,
-        open: opt.length > 0,
-        bodyHtml: opt.length
-          ? opt.map((f) => renderFindingRow(f)).join("")
-          : '<div class="small py-2" style="color: var(--dm-text-muted);">No optimization issues reported.</div>',
-      })}
+          ${buildSection({
+            id: `dm_bugs_${suffix}`,
+            title: "Bug Detection Findings",
+            count: bugs.length,
+            open: bugs.length > 0,
+            bodyHtml: bugs.length
+              ? bugs.map((f) => renderFindingRow(f)).join("")
+              : '<div class="small py-2" style="color: var(--dm-text-muted);">No bug findings reported.</div>',
+          })}
 
-      ${buildSection({
-        id: `dm_maint_${suffix}`,
-        title: "Maintainability & Code Quality",
-        count: maint.length,
-        open: maint.length > 0 || Boolean(detail.code_analysis),
-        bodyHtml: buildMaintainabilityBody(detail, maint),
-      })}
+          ${buildSection({
+            id: `dm_sec_${suffix}`,
+            title: "Security Analysis (Tool vs AI)",
+            count: sec.length,
+            open: sec.length > 0,
+            bodyHtml: sec.length
+              ? sec.map((f) => renderFindingRow(f, { isSecurity: true })).join("")
+              : '<div class="small py-2" style="color: var(--dm-text-muted);">No security vulnerabilities detected.</div>',
+          })}
 
-      ${
-        refsHtml
-          ? buildSection({
-              id: `dm_refs_${suffix}`,
-              title: "RAG Documentation & OWASP References",
-              count: detail.citations.length,
-              open: false,
-              bodyHtml: `<ul class="small mb-0 ps-3 pt-2">${refsHtml}</ul>`,
-            })
-          : ""
-      }
+          ${buildSection({
+            id: `dm_opt_${suffix}`,
+            title: "Optimization Recommendations",
+            count: opt.length,
+            open: opt.length > 0,
+            bodyHtml: opt.length
+              ? opt.map((f) => renderFindingRow(f)).join("")
+              : '<div class="small py-2" style="color: var(--dm-text-muted);">No optimization issues reported.</div>',
+          })}
+
+          ${buildSection({
+            id: `dm_maint_${suffix}`,
+            title: "Maintainability & Code Quality",
+            count: maint.length,
+            open: maint.length > 0 || Boolean(detail.code_analysis),
+            bodyHtml: buildMaintainabilityBody(detail, maint),
+          })}
+
+          ${
+            refsHtml
+              ? buildSection({
+                  id: `dm_refs_${suffix}`,
+                  title: "RAG Documentation & OWASP References",
+                  count: detail.citations.length,
+                  open: false,
+                  bodyHtml: `<ul class="small mb-0 ps-3 pt-2">${refsHtml}</ul>`,
+                })
+              : ""
+          }
+        </div>
+      </div>
     </div>
   `;
+
+  const detailsWrap = document.getElementById(`dm_details_wrap_${suffix}`);
+  const detailsBtn = document.getElementById(`dm_details_btn_${suffix}`);
+  if (detailsWrap && detailsBtn) {
+    const labelSpan = detailsBtn.querySelector("span");
+    detailsWrap.addEventListener("shown.bs.collapse", (ev) => {
+      if (ev.target === detailsWrap && labelSpan) labelSpan.textContent = "Hide details";
+    });
+    detailsWrap.addEventListener("hidden.bs.collapse", (ev) => {
+      if (ev.target === detailsWrap && labelSpan) {
+        labelSpan.textContent = `Show details (${findings.length} finding${findings.length === 1 ? "" : "s"})`;
+      }
+    });
+  }
 
   const root = containerEl.querySelector(`[data-report-root="${suffix}"]`);
   root?.querySelectorAll("[data-sev-filter]").forEach((btn) => {

@@ -6,7 +6,7 @@
 
 import { api } from "/js/api.js";
 import { escapeHtml, formatBytes, getDateBucket, highlightPython, renderMarkdown } from "/js/highlight.js";
-import { destroyReportCharts, mountInChatReport } from "/js/report.js";
+import { destroyReportCharts, mountInChatReport } from "/js/report.js?v=4";
 
 const SAMPLE_PYTHON = `import sqlite3
 import subprocess

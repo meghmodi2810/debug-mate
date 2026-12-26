@@ -52,9 +52,53 @@ TRUSTED_DOC_HOSTS = frozenset(
 )
 
 
-def _normalize_title_tokens(title: str) -> set[str]:
-    """Extract lowercase alphanumeric tokens for duplicate detection."""
-    return set(re.findall(r"[a-z0-9]{3,}", title.lower()))
+_NOISE_TOKENS = frozenset(
+    {
+        "ruff",
+        "pylint",
+        "bandit",
+        "radon",
+        "python",
+        "parser",
+        "ast",
+        "rule",
+        "error",
+        "warning",
+        "invalid",
+        "incorrect",
+        "missing",
+    }
+)
+_SYNTAX_MARKERS = frozenset(
+    {
+        "syntax",
+        "syntaxerror",
+        "indent",
+        "indented",
+        "indentation",
+        "guard",
+        "semicolon",
+        "e0001",
+        "e703",
+    }
+)
+
+
+def _normalize_title_tokens(text: str) -> set[str]:
+    """Split camelCase/identifiers into meaningful lowercase alphanumeric tokens."""
+    expanded = re.sub(r"([a-z])([A-Z])", r"\1 \2", text)
+    raw = set(re.findall(r"[a-z0-9]{3,}", expanded.lower()))
+    filtered = raw - _NOISE_TOKENS
+    return filtered or raw
+
+
+def _is_syntax_or_parse_finding(finding: AgentFinding) -> bool:
+    ref = (finding.tool_reference or "").lower()
+    if any(m in ref for m in ("syntax-error", "invalid-syntax", "e0001", "e703")):
+        return True
+    expanded = re.sub(r"([a-z])([A-Z])", r"\1 \2", f"{finding.title} {finding.description}").lower()
+    words = set(re.findall(r"[a-z0-9]+", expanded))
+    return bool(words & _SYNTAX_MARKERS)
 
 
 def _filter_trusted_urls(urls: list[str]) -> list[str]:
@@ -69,15 +113,23 @@ def _filter_trusted_urls(urls: list[str]) -> list[str]:
 
 
 def _are_duplicate_findings(first: AgentFinding, second: AgentFinding) -> bool:
-    """Determine if two findings refer to the same underlying issue."""
+    """Return True if two findings refer to the same underlying issue."""
     if first.finding_id == second.finding_id:
         return True
-    if first.file_path != second.file_path or first.category != second.category:
+    if first.file_path != second.file_path:
         return False
     if abs(first.line_number - second.line_number) > 1:
         return False
     if first.tool_reference and first.tool_reference == second.tool_reference:
         return True
+
+    # Different tools (AST/Pylint/Ruff) and AI agents often split syntax/indentation/guard
+    # issues across 'bug' and 'maintainability' on the exact same line — collapse cleanly.
+    if _is_syntax_or_parse_finding(first) and _is_syntax_or_parse_finding(second):
+        return True
+
+    if first.category != second.category:
+        return False
 
     tokens_a = _normalize_title_tokens(first.title)
     tokens_b = _normalize_title_tokens(second.title)
@@ -88,7 +140,7 @@ def _are_duplicate_findings(first: AgentFinding, second: AgentFinding) -> bool:
 
 
 def _pick_preferred_finding(existing: AgentFinding, incoming: AgentFinding) -> AgentFinding:
-    """Resolve conflicts between duplicate findings and merge grounded citations."""
+    """Resolve conflicts between duplicate findings, keeping tool backing + richest fix advice."""
     merged_urls = list(existing.citation_urls)
     for url in incoming.citation_urls:
         if url not in merged_urls:
@@ -105,8 +157,14 @@ def _pick_preferred_finding(existing: AgentFinding, incoming: AgentFinding) -> A
         -SEVERITY_RANK[incoming.severity],
         incoming.confidence,
     )
-    winner = incoming if incoming_score > existing_score else existing
-    return winner.model_copy(update={"citation_urls": merged_urls})
+    winner, loser = (
+        (incoming, existing) if incoming_score > existing_score else (existing, incoming)
+    )
+    updates: dict[str, object] = {"citation_urls": merged_urls}
+    # If the deterministic winner has a generic message, adopt the richer explanation/fix.
+    if len(loser.recommendation) > len(winner.recommendation) + 20:
+        updates["recommendation"] = loser.recommendation
+    return winner.model_copy(update=updates)
 
 
 def _compute_agent_report_score(

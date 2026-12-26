@@ -38,9 +38,12 @@ def build_bug_detector_prompt() -> ChatPromptTemplate:
         [
             (
                 "system",
-                "You are Agent 2 (Bug Detector) in Debug Mate. Analyze the code for syntax, "
-                "runtime, type, undefined-variable, edge-case, and logical bugs. Explain why "
-                "each bug can fail and propose a safe fix.\n\n" + GROUNDED_RULES_BLOCK,
+                "You are Agent 2 (Bug Detector) in Debug Mate. Analyze every function and line "
+                "individually for syntax, indentation, return-type mismatches (such as a function "
+                "annotated `-> None` returning a value), undefined type hints (like `Int` or "
+                "`String`), wrong calls, edge-case, and logical bugs — even when a SyntaxError "
+                "prevented static tools from checking the rest of the file. Explain why each "
+                "issue fails and propose an exact fix.\n\n" + GROUNDED_RULES_BLOCK,
             ),
             (
                 "human",
@@ -110,7 +113,9 @@ def build_supervisor_prompt() -> ChatPromptTemplate:
                 "static-analysis evidence. Keep valid AI-inferred findings (even when static "
                 "tools did not flag them) if the referenced line and issue match the submitted "
                 "code; only reject findings that clearly contradict the code or point to invalid "
-                "lines. Write a clear, plain-English 2-3 sentence executive summary.\n\n"
+                "lines. Write a clear, concise 2-3 sentence developer summary of the actual code "
+                "issues and top fix priorities (do not mention internal supervisor/verification "
+                "mechanics).\n\n"
                 + GROUNDED_RULES_BLOCK,
             ),
             (
