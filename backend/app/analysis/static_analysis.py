@@ -51,6 +51,33 @@ BANDIT_FRIENDLY_TITLES: dict[str, str] = {
     "B608": "SQL injection via string formatting",
 }
 HIGH_RUFF_RULES = frozenset({"E999", "F821", "F822", "F823", "B006", "B008", "B012"})
+RUFF_STYLE_BUG_EXCLUSIONS = frozenset({"F401", "F841", "B007"})
+RUFF_IGNORE_CODES = "E501,W291,W292,W293,W391"
+PYLINT_DISABLE_CODES = "C0114,C0115,C0116,C0301,C0303,C0304,C0305,C0411,C0413"
+
+# Shared canonical groups for cross-tool deduplication (AST vs Ruff vs Pylint on same line)
+CANONICAL_RULE_GROUP: dict[str, str] = {
+    "ast_parser:SYNTAX-ERROR": "syntax-error",
+    "ruff:E999": "syntax-error",
+    "ruff:invalid-syntax": "syntax-error",
+    "pylint:E0001": "syntax-error",
+    "ruff:F401": "unused-import",
+    "pylint:W0611": "unused-import",
+    "ruff:F841": "unused-variable",
+    "pylint:W0612": "unused-variable",
+    "ruff:F821": "undefined-variable",
+    "pylint:E0602": "undefined-variable",
+    "ruff:E722": "bare-except",
+    "pylint:W0702": "bare-except",
+    "ruff:B006": "mutable-default",
+    "pylint:W0102": "mutable-default",
+    "ruff:A001": "redefined-builtin",
+    "ruff:A002": "redefined-builtin",
+    "pylint:W0622": "redefined-builtin",
+    "ruff:F541": "f-string-no-placeholder",
+    "pylint:W1309": "f-string-no-placeholder",
+}
+
 PYLINT_BUG_SYMBOLS = frozenset(
     {
         "undefined-variable",
@@ -119,6 +146,8 @@ def _classify_ruff_rule(rule_id: str) -> tuple[FindingCategory, SeverityLevel]:
     """Map a Ruff rule code to a normalized category and severity."""
     if rule_id in HIGH_RUFF_RULES:
         return "bug", "high"
+    if rule_id in RUFF_STYLE_BUG_EXCLUSIONS:
+        return "maintainability", "low"
     if rule_id.startswith("PERF"):
         return "performance", "medium"
     if rule_id.startswith("S"):
@@ -128,6 +157,86 @@ def _classify_ruff_rule(rule_id: str) -> tuple[FindingCategory, SeverityLevel]:
     if rule_id.startswith(("E9",)):
         return "bug", "high"
     return "maintainability", "low"
+
+
+def _build_ruff_args(target_path: str) -> list[str]:
+    """Shared Ruff CLI invocation ignoring formatting nitpicks like E501/W292."""
+    return [
+        sys.executable,
+        "-m",
+        "ruff",
+        "check",
+        "--isolated",
+        "--output-format",
+        "json",
+        "--no-fix",
+        "--select",
+        "E,F,W,B,UP,SIM,PERF",
+        "--ignore",
+        RUFF_IGNORE_CODES,
+        target_path,
+    ]
+
+
+def _build_pylint_args(*target_paths: str) -> list[str]:
+    """Shared Pylint CLI invocation ignoring formatting/docstring pedantry."""
+    return [
+        sys.executable,
+        "-m",
+        "pylint",
+        "--output-format=json",
+        "--score=n",
+        "--persistent=n",
+        f"--disable={PYLINT_DISABLE_CODES}",
+        *target_paths,
+    ]
+
+
+def _canonical_static_key(finding: NormalizedFinding) -> tuple[str, int, str] | None:
+    """Return canonical dedup key across equivalent AST/Ruff/Pylint findings on the same line."""
+    raw_code = finding.rule_id.split(" ", 1)[0]
+    group = CANONICAL_RULE_GROUP.get(f"{finding.tool}:{raw_code}")
+    if not group:
+        return None
+    return (finding.file_path, finding.line_number, group)
+
+
+def deduplicate_static_findings(findings: list[NormalizedFinding]) -> list[NormalizedFinding]:
+    """Collapse equivalent AST/Ruff/Pylint findings on the same line deterministically."""
+    tool_priority: dict[str, int] = {
+        "ast_parser": 4,
+        "bandit": 4,
+        "pyright": 3,
+        "radon": 3,
+        "ruff": 2,
+        "pylint": 1,
+    }
+    by_key: dict[tuple[str, int, str], NormalizedFinding] = {}
+    passthrough: list[NormalizedFinding] = []
+
+    for item in findings:
+        key = _canonical_static_key(item)
+        if key is None:
+            passthrough.append(item)
+            continue
+        existing = by_key.get(key)
+        if existing is None:
+            by_key[key] = item
+            continue
+        existing_rank = (
+            -SEVERITY_ORDER[existing.severity],
+            tool_priority.get(existing.tool, 0),
+        )
+        incoming_rank = (
+            -SEVERITY_ORDER[item.severity],
+            tool_priority.get(item.tool, 0),
+        )
+        if incoming_rank > existing_rank:
+            by_key[key] = item
+
+    merged = [*passthrough, *by_key.values()]
+    merged.sort(key=lambda f: (f.line_number, SEVERITY_ORDER[f.severity], f.tool, f.rule_id))
+    return merged
 
 
 def _normalize_ruff_output(
@@ -187,6 +296,8 @@ def _classify_pylint_message(msg_type: str, symbol: str) -> tuple[FindingCategor
         return "bug", "critical"
     if norm_type == "error":
         return "bug", "high"
+    if symbol in {"unused-import", "unused-variable", "unused-argument"}:
+        return "maintainability", "low"
     if norm_type == "warning":
         category: FindingCategory = "bug" if symbol in PYLINT_BUG_SYMBOLS else "maintainability"
         return category, "medium"
@@ -214,6 +325,15 @@ def _normalize_pylint_output(
         message = str(item.get("message") or symbol)
         category, severity = _classify_pylint_message(msg_type, symbol)
 
+        if symbol == "invalid-name":
+            if "UPPER_CASE" in message:
+                friendly_title = "Naming convention (UPPER_CASE constant)"
+            elif "snake_case" in message:
+                friendly_title = "Naming convention (snake_case)"
+            else:
+                friendly_title = "Naming convention"
+        else:
+            friendly_title = f"Pylint {symbol}"
         findings.append(
             NormalizedFinding(
                 id=_make_finding_id("pylint", rule_id, filename, line_number, idx),
@@ -229,7 +349,7 @@ def _normalize_pylint_output(
                 end_column=(
                     int(end_column) + 1 if isinstance(end_column, int) and end_column >= 0 else None
                 ),
-                title=f"Pylint {symbol}",
+                title=friendly_title,
                 description=message,
                 code_snippet=_extract_line_snippet(lines, line_number),
                 recommendation=f"Address Pylint {rule_id} ({symbol}): {message}",
@@ -557,29 +677,8 @@ async def run_static_analysis(
         target_path.parent.mkdir(parents=True, exist_ok=True)
         target_path.write_text(source, encoding="utf-8")
 
-        ruff_args = [
-            sys.executable,
-            "-m",
-            "ruff",
-            "check",
-            "--isolated",
-            "--output-format",
-            "json",
-            "--no-fix",
-            "--select",
-            "E,F,W,B,UP,SIM,PERF",
-            str(target_path),
-        ]
-        pylint_args = [
-            sys.executable,
-            "-m",
-            "pylint",
-            "--output-format=json",
-            "--score=n",
-            "--persistent=n",
-            "--disable=C0114,C0115,C0116",
-            str(target_path),
-        ]
+        ruff_args = _build_ruff_args(str(target_path))
+        pylint_args = _build_pylint_args(str(target_path))
         bandit_args = [
             sys.executable,
             "-m",
@@ -675,10 +774,7 @@ async def run_static_analysis(
             )
         )
 
-    all_findings.sort(
-        key=lambda f: (f.line_number, SEVERITY_ORDER[f.severity], f.tool, f.rule_id)
-    )
-    return all_findings, statuses
+    return deduplicate_static_findings(all_findings), statuses
 
 
 def _rel_path_from_item(raw_path: str, base_dir: Path, fallback: str) -> str:
@@ -771,29 +867,8 @@ async def run_batch_static_analysis(
             dest.write_text(source, encoding="utf-8")
             written_paths.append(str(dest))
 
-        ruff_args = [
-            sys.executable,
-            "-m",
-            "ruff",
-            "check",
-            "--isolated",
-            "--output-format",
-            "json",
-            "--no-fix",
-            "--select",
-            "E,F,W,B,UP,SIM,PERF",
-            str(base_dir),
-        ]
-        pylint_args = [
-            sys.executable,
-            "-m",
-            "pylint",
-            "--output-format=json",
-            "--score=n",
-            "--persistent=n",
-            "--disable=C0114,C0115,C0116",
-            *written_paths,
-        ]
+        ruff_args = _build_ruff_args(str(base_dir))
+        pylint_args = _build_pylint_args(*written_paths)
         bandit_args = [
             sys.executable,
             "-m",
@@ -870,7 +945,5 @@ async def run_batch_static_analysis(
             findings_by_file.setdefault(rel_path, []).extend(items)
 
     for rel_path in findings_by_file:
-        findings_by_file[rel_path].sort(
-            key=lambda f: (f.line_number, SEVERITY_ORDER[f.severity], f.tool, f.rule_id)
-        )
+        findings_by_file[rel_path] = deduplicate_static_findings(findings_by_file[rel_path])
     return findings_by_file, statuses

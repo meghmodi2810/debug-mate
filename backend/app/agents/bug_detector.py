@@ -65,7 +65,7 @@ class BugDetectorAgent:
         relevant_static = [
             f
             for f in static_findings
-            if f.category == "bug" or (f.tool in BUG_RELEVANT_TOOLS and f.category != "security")
+            if f.category == "bug" and f.tool in BUG_RELEVANT_TOOLS
         ]
 
         rag_query = _build_bug_rag_query(code, relevant_static)

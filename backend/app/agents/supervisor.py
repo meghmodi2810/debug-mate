@@ -69,36 +69,61 @@ _NOISE_TOKENS = frozenset(
         "missing",
     }
 )
-_SYNTAX_MARKERS = frozenset(
-    {
-        "syntax",
-        "syntaxerror",
-        "indent",
-        "indented",
-        "indentation",
-        "guard",
-        "semicolon",
-        "e0001",
-        "e703",
-    }
-)
+_CONCEPT_GROUPS: dict[str, frozenset[str]] = {
+    "syntax": frozenset(
+        {
+            "syntax",
+            "syntaxerror",
+            "indent",
+            "indented",
+            "indentation",
+            "guard",
+            "semicolon",
+            "e0001",
+            "e703",
+        }
+    ),
+    "unused_import": frozenset({"f401", "w0611"}),
+    "unused_variable": frozenset({"f841", "w0612"}),
+    "naming": frozenset({"c0103", "snakecase", "snake", "camelcase", "naming"}),
+}
 
 
 def _normalize_title_tokens(text: str) -> set[str]:
     """Split camelCase/identifiers into meaningful lowercase alphanumeric tokens."""
     expanded = re.sub(r"([a-z])([A-Z])", r"\1 \2", text)
-    raw = set(re.findall(r"[a-z0-9]{3,}", expanded.lower()))
+    raw = set(re.findall(r"[a-z0-9]{2,}", expanded.lower()))
     filtered = raw - _NOISE_TOKENS
     return filtered or raw
 
 
-def _is_syntax_or_parse_finding(finding: AgentFinding) -> bool:
+def _canonical_concept(finding: AgentFinding) -> str | None:
     ref = (finding.tool_reference or "").lower()
     if any(m in ref for m in ("syntax-error", "invalid-syntax", "e0001", "e703")):
-        return True
-    expanded = re.sub(r"([a-z])([A-Z])", r"\1 \2", f"{finding.title} {finding.description}").lower()
+        return "syntax"
+    if any(m in ref for m in ("f401", "w0611", "unused-import")):
+        return "unused_import"
+    if any(m in ref for m in ("f841", "w0612", "unused-variable")):
+        return "unused_variable"
+    if any(m in ref for m in ("c0103", "invalid-name")):
+        return "naming"
+
+    text_lower = f"{finding.title} {finding.description}".lower()
+    if "unused import" in text_lower or ("unused" in text_lower and "import" in text_lower):
+        return "unused_import"
+    if "unused variable" in text_lower or (
+        "assigned to" in text_lower and "never used" in text_lower
+    ):
+        return "unused_variable"
+    if "snake_case" in text_lower or "naming convention" in text_lower:
+        return "naming"
+
+    expanded = re.sub(r"([a-z])([A-Z])", r"\1 \2", text_lower)
     words = set(re.findall(r"[a-z0-9]+", expanded))
-    return bool(words & _SYNTAX_MARKERS)
+    for concept, markers in _CONCEPT_GROUPS.items():
+        if words & markers:
+            return concept
+    return None
 
 
 def _filter_trusted_urls(urls: list[str]) -> list[str]:
@@ -123,9 +148,11 @@ def _are_duplicate_findings(first: AgentFinding, second: AgentFinding) -> bool:
     if first.tool_reference and first.tool_reference == second.tool_reference:
         return True
 
-    # Different tools (AST/Pylint/Ruff) and AI agents often split syntax/indentation/guard
-    # issues across 'bug' and 'maintainability' on the exact same line — collapse cleanly.
-    if _is_syntax_or_parse_finding(first) and _is_syntax_or_parse_finding(second):
+    # Different tools and AI agents sometimes classify syntax, unused imports/vars,
+    # or naming conventions differently across bug vs maintainability — collapse cleanly.
+    concept_a = _canonical_concept(first)
+    concept_b = _canonical_concept(second)
+    if concept_a is not None and concept_a == concept_b:
         return True
 
     if first.category != second.category:

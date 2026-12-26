@@ -179,7 +179,7 @@ class OptimizationAgent:
             allowed_url_set = set(allowed_urls)
             for idx, item in enumerate(llm_resp.findings):
                 if item.category not in {"performance", "maintainability"}:
-                    item = item.model_copy(update={"category": "performance"})
+                    item = item.model_copy(update={"category": "maintainability"})
                 converted = llm_item_to_agent_finding(
                     item,
                     agent_type="optimization_agent",

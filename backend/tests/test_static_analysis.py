@@ -75,3 +75,33 @@ async def test_static_analysis_handles_nested_repo_paths() -> None:
 
     assert any(s.status == "completed" for s in statuses)
     assert any(f.file_path == rel_path for f in findings)
+
+
+async def test_static_analysis_deduplicates_unused_import_and_ignores_formatting_noise() -> None:
+    # Exact snippet reported by user: unused import os, no trailing newline
+    source = 'import os\n\nprint("os")'
+    structure = parse_python_code(source, filename="snippet.py")
+    findings, _ = await run_static_analysis(source, "snippet.py", structure)
+
+    assert len(findings) == 1
+    assert findings[0].category == "maintainability"
+    assert findings[0].severity == "low"
+    assert "os" in findings[0].description
+
+    # Long line > 100 chars should NOT be flagged as bug or optimization noise
+    long_line = (
+        'def show_message() -> None:\n'
+        '    message = "This clean single-line string intentionally exceeds one hundred '
+        'and twenty characters in length for verification."\n'
+        '    print(message)\n'
+    )
+    long_struct = parse_python_code(long_line, filename="long_line.py")
+    long_findings, _ = await run_static_analysis(long_line, "long_line.py", long_struct)
+    assert long_findings == []
+
+    # snake_case convention warning stays cleanly in maintainability (never bug/performance)
+    naming_src = "def myHelper(aVariable: int) -> int:\n    return aVariable + 1\n"
+    naming_struct = parse_python_code(naming_src, filename="naming.py")
+    naming_findings, _ = await run_static_analysis(naming_src, "naming.py", naming_struct)
+    assert naming_findings
+    assert all(f.category == "maintainability" and f.severity == "low" for f in naming_findings)

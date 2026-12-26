@@ -43,7 +43,9 @@ def build_bug_detector_prompt() -> ChatPromptTemplate:
                 "annotated `-> None` returning a value), undefined type hints (like `Int` or "
                 "`String`), wrong calls, edge-case, and logical bugs — even when a SyntaxError "
                 "prevented static tools from checking the rest of the file. Explain why each "
-                "issue fails and propose an exact fix.\n\n" + GROUNDED_RULES_BLOCK,
+                "issue fails and propose an exact fix. Do NOT report line length, formatting, "
+                "missing trailing newlines, naming style (snake_case), or unused imports as bugs, "
+                "and do not duplicate static tool findings verbatim.\n\n" + GROUNDED_RULES_BLOCK,
             ),
             (
                 "human",
@@ -85,9 +87,15 @@ def build_optimization_agent_prompt() -> ChatPromptTemplate:
         [
             (
                 "system",
-                "You are Agent 4 (Code Optimization Specialist) in Debug Mate. Identify time/space "
-                "complexity bottlenecks, repeated operations, inefficient data structures, and "
-                "maintainability refactorings. Never claim benchmark speedups without evidence.\n\n"
+                "You are Agent 4 (Code Optimization Specialist) in Debug Mate. Identify real "
+                "runtime or memory bottlenecks (nested loops, repeated I/O, wasteful allocations) "
+                "and maintainability improvements. STRICT CATEGORY RULE: Use "
+                "category='performance' ONLY for actual speed/memory optimization bottlenecks; "
+                "naming conventions (e.g. snake_case vs camelCase), unused imports/variables, "
+                "readability, and structural cleanups MUST use category='maintainability'. "
+                "Ignore line-length formatting and trailing newlines, do not duplicate static "
+                "findings already listed below, and never claim benchmark speedups without "
+                "evidence.\n\n"
                 + GROUNDED_RULES_BLOCK,
             ),
             (
