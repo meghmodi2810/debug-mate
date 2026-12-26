@@ -141,7 +141,7 @@ function buildMaintainabilityBody(detail, maintFindings) {
     : '<div class="small py-2" style="color: var(--dm-text-muted);">No maintainability issues reported.</div>';
 }
 
-export function mountInChatReport(containerEl, detail) {
+export function mountInChatReport(containerEl, detail, { isGuest = false } = {}) {
   destroyReportCharts();
   const suffix = (detail.analysis_id || "rep").replace(/[^a-zA-Z0-9]/g, "").slice(0, 8);
   const findings = detail.findings || [];
@@ -187,7 +187,11 @@ export function mountInChatReport(containerEl, detail) {
           </div>
           <div class="d-flex align-items-center gap-2 flex-wrap">
             <button type="button" class="dm-btn-secondary dm-copy-btn" data-copy-text="${escapeHtml(plainSummary)}">Copy Summary</button>
-            <a class="dm-btn-primary text-decoration-none" href="${escapeHtml(api.getReportDownloadUrl(detail.analysis_id))}">Download PDF</a>
+            ${
+              isGuest
+                ? `<button type="button" id="dm_pdf_ephemeral_${suffix}" class="dm-btn-primary">Download PDF</button>`
+                : `<a class="dm-btn-primary text-decoration-none" href="${escapeHtml(api.getReportDownloadUrl(detail.analysis_id))}">Download PDF</a>`
+            }
           </div>
         </div>
 
@@ -339,6 +343,22 @@ export function mountInChatReport(containerEl, detail) {
   }
 
   const root = containerEl.querySelector(`[data-report-root="${suffix}"]`);
+  const ephBtn = document.getElementById(`dm_pdf_ephemeral_${suffix}`);
+  if (ephBtn) {
+    ephBtn.addEventListener("click", async () => {
+      ephBtn.disabled = true;
+      const old = ephBtn.textContent;
+      ephBtn.textContent = "Preparing PDF...";
+      try {
+        await api.downloadEphemeralPdf(detail);
+      } catch (err) {
+        alert(`PDF export failed: ${err.message}`);
+      } finally {
+        ephBtn.disabled = false;
+        ephBtn.textContent = old;
+      }
+    });
+  }
   root?.querySelectorAll("[data-sev-filter]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const target = btn.getAttribute("data-sev-filter");

@@ -118,6 +118,7 @@ def save_static_analysis_to_db(
     title: str | None = None,
     submission_type: str = "code",
     input_preview: str = "",
+    user_id: str | None = None,
 ) -> None:
     """Persist a quick static AnalysisResponse (single or multi-file) to the database."""
     now = datetime.now(UTC)
@@ -133,6 +134,7 @@ def save_static_analysis_to_db(
 
     record = AnalysisRecord(
         id=response.analysis_id,
+        user_id=user_id,
         filename=display_name,
         title=resolved_title,
         submission_type=submission_type,
@@ -216,6 +218,7 @@ def save_ai_report_to_db(
     title: str | None = None,
     submission_type: str = "code",
     input_preview: str = "",
+    user_id: str | None = None,
 ) -> None:
     """Persist a full 5-agent LangGraph FinalReviewReport to the database."""
     now = datetime.now(UTC)
@@ -226,6 +229,7 @@ def save_ai_report_to_db(
 
     record = AnalysisRecord(
         id=report.analysis_id,
+        user_id=user_id,
         filename=report.filename[:255],
         title=resolved_title,
         submission_type=submission_type,
@@ -475,9 +479,15 @@ def list_history_and_dashboard(
     limit: int = 50,
     search: str | None = None,
     status: str | None = None,
+    user_id: str | None = None,
 ) -> HistoryResponse:
-    """Return dashboard KPI totals, chart series, and filtered analysis history."""
-    all_rows = db.query(AnalysisRecord).order_by(AnalysisRecord.created_at.desc()).all()
+    """Return dashboard KPI totals, chart series, and user-scoped analysis history."""
+    query = db.query(AnalysisRecord)
+    if user_id is not None:
+        query = query.filter(AnalysisRecord.user_id == user_id)
+    else:
+        query = query.filter(AnalysisRecord.user_id.is_(None))
+    all_rows = query.order_by(AnalysisRecord.created_at.desc()).all()
 
     total_analyses = len(all_rows)
     ai_scans_count = sum(1 for r in all_rows if r.used_ai)
@@ -560,3 +570,69 @@ def build_feature_inputs_for_response(response: AnalysisResponse) -> dict[str, F
                 confirmed_by_tool=finding.confirmed_by_tool,
             )
     return out
+
+
+def build_ephemeral_analysis_detail(
+    response: AnalysisResponse,
+    *,
+    ml_predictions_by_key: dict[str, Any] | None = None,
+    title: str | None = None,
+    submission_type: str = "code",
+    input_preview: str = "",
+) -> AnalysisDetailResponse:
+    """Build an in-memory AnalysisDetailResponse for unauthenticated Guest sessions."""
+    now = datetime.now(UTC)
+    filenames = ", ".join(f.filename for f in response.files)
+    display_name = filenames if len(filenames) <= 240 else f"{response.files[0].filename} (+)"
+    resolved_title = _derive_title(title, display_name, submission_type)
+    summary_text = (
+        f"Guest quick static check completed across {len(response.files)} file(s). "
+        f"Found {response.total_findings} issue(s) with an overall score of "
+        f"{response.overall_score}/100. (Guest review — not saved to database.)"
+    )
+    ml_map = ml_predictions_by_key or {}
+    findings: list[PersistedFindingItem] = []
+    for file_res in response.files:
+        for f in file_res.findings:
+            ml_pred = ml_map.get(f.id)
+            findings.append(
+                PersistedFindingItem(
+                    id=f.id,
+                    agent_type=f.tool,
+                    finding_category=f.category,
+                    severity=f.severity,
+                    file_path=f.file_path,
+                    line_number=f.line_number,
+                    title=f.title[:250],
+                    description=f.description,
+                    recommendation=f.recommendation,
+                    confidence=f.confidence,
+                    confirmed_by_tool=f.confirmed_by_tool,
+                    tool_reference=f"{f.tool}:{f.rule_id}",
+                    citation_urls=[],
+                    ml_category=ml_pred.predicted_category if ml_pred else None,
+                    ml_severity=ml_pred.predicted_severity if ml_pred else None,
+                    ml_confidence=ml_pred.category_confidence if ml_pred else None,
+                )
+            )
+    return AnalysisDetailResponse(
+        analysis_id=response.analysis_id,
+        filename=display_name,
+        title=resolved_title,
+        submission_type=submission_type,
+        input_preview=input_preview[:2000],
+        programming_language=response.language,
+        analysis_status=response.status,
+        overall_score=round(float(response.overall_score), 1),
+        summary=summary_text,
+        used_ai=False,
+        total_findings=response.total_findings,
+        severity_counts=response.severity_counts,
+        category_counts=response.category_counts,
+        duration_ms=round(float(response.duration_ms), 2),
+        created_at=response.created_at,
+        completed_at=now,
+        findings=findings,
+        citations=[],
+        messages=[],
+    )

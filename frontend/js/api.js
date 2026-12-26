@@ -4,6 +4,19 @@
  */
 
 const API_BASE = "/api/v1";
+let guestModeHeader = false;
+
+export function setApiGuestMode(isGuest) {
+  guestModeHeader = Boolean(isGuest);
+}
+
+function buildHeaders(extra = {}) {
+  const headers = { ...extra };
+  if (guestModeHeader) {
+    headers["X-DebugMate-Guest"] = "1";
+  }
+  return headers;
+}
 
 async function parseErrorMessage(response) {
   try {
@@ -19,7 +32,11 @@ async function parseErrorMessage(response) {
 }
 
 async function apiJson(path, options = {}) {
-  const res = await fetch(`${API_BASE}${path}`, options);
+  const res = await fetch(`${API_BASE}${path}`, {
+    credentials: "same-origin",
+    ...options,
+    headers: buildHeaders(options.headers || {}),
+  });
   if (!res.ok) {
     const msg = await parseErrorMessage(res);
     const err = new Error(msg);
@@ -30,6 +47,34 @@ async function apiJson(path, options = {}) {
 }
 
 export const api = {
+  fetchAuthMe() {
+    return apiJson("/auth/me");
+  },
+
+  register({ username, email, password }) {
+    return apiJson("/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, email, password }),
+    });
+  },
+
+  login({ identifier, password }) {
+    return apiJson("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifier, password }),
+    });
+  },
+
+  enterGuestMode() {
+    return apiJson("/auth/guest", { method: "POST" });
+  },
+
+  logout() {
+    return apiJson("/auth/logout", { method: "POST" });
+  },
+
   fetchHistory(search = "") {
     const params = new URLSearchParams({ limit: "100" });
     if (search.trim()) params.set("search", search.trim());
@@ -69,7 +114,7 @@ export const api = {
       body: JSON.stringify({
         repository_url: repositoryUrl,
         mode,
-        max_files: Number(maxFiles) || 15,
+        max_files: Number(maxFiles) || 10,
       }),
     });
   },
@@ -173,6 +218,27 @@ export const api = {
 
   getReportDownloadUrl(analysisId) {
     return `${API_BASE}/reports/${encodeURIComponent(analysisId)}`;
+  },
+
+  async downloadEphemeralPdf(detail) {
+    const res = await fetch(`${API_BASE}/reports/export`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: buildHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(detail),
+    });
+    if (!res.ok) {
+      throw new Error(await parseErrorMessage(res));
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `debug-mate-report-${(detail.analysis_id || "guest").slice(0, 8)}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
 
   fetchSettings() {

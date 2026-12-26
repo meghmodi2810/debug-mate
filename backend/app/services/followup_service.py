@@ -4,7 +4,7 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.llm.model_router import ModelRouter
 from app.schemas.llm import LLMTextResponse
 from app.schemas.persistence import AnalysisDetailResponse
@@ -61,9 +61,11 @@ def _build_grounded_context(detail: AnalysisDetailResponse) -> str:
 async def answer_followup_question(
     detail: AnalysisDetailResponse,
     question: str,
+    *,
+    settings_override: Settings | None = None,
 ) -> LLMTextResponse:
     """Answer a user's follow-up question strictly grounded in stored analysis context."""
-    settings = get_settings()
+    settings = settings_override or get_settings()
     router = ModelRouter(settings=settings)
     grounded = _build_grounded_context(detail)
 

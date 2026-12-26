@@ -1,12 +1,12 @@
 /**
- * Debug Mate — ChatGPT-Matched UI Controller
- * Manages sidebar history, unified pill composer (GitHub/Upload+ZIP/Paste Code),
- * real SSE streaming, inline Chart.js reports, follow-up Q&A, and Settings.
+ * Debug Mate — Interactive UI Controller
+ * Handles auth/guest gating, sidebar profile & history, unified pill composer,
+ * live SSE pipeline streaming, Chart.js reports, follow-up Q&A, and custom API keys.
  */
 
-import { api } from "/js/api.js";
+import { api, setApiGuestMode } from "/js/api.js";
 import { escapeHtml, formatBytes, getDateBucket, highlightPython, renderMarkdown } from "/js/highlight.js";
-import { destroyReportCharts, mountInChatReport } from "/js/report.js?v=4";
+import { destroyReportCharts, mountInChatReport } from "/js/report.js?v=5";
 
 const SAMPLE_PYTHON = `import sqlite3
 import subprocess
@@ -25,6 +25,8 @@ const state = {
   theme: localStorage.getItem("dm_theme") || "dark",
   defaultMode: localStorage.getItem("dm_default_mode") || "ai",
   selectedMode: localStorage.getItem("dm_default_mode") || "ai",
+  user: null,
+  isGuest: true,
   inputMethod: "repository", // "repository" | "upload" | "paste"
   selectedFiles: [],
   historyItems: [],
@@ -46,12 +48,24 @@ const el = {
   openSidebarBtn: document.getElementById("openSidebarBtn"),
   newAnalysisBtn: document.getElementById("newAnalysisBtn"),
   historyGroups: document.getElementById("historyGroups"),
+
+  // Profile & Settings Footer
+  sidebarUserAvatar: document.getElementById("sidebarUserAvatar"),
+  sidebarUserName: document.getElementById("sidebarUserName"),
+  sidebarUserSub: document.getElementById("sidebarUserSub"),
+  menuProfileEmail: document.getElementById("menuProfileEmail"),
+  menuOpenSettingsBtn: document.getElementById("menuOpenSettingsBtn"),
+  menuLoginRow: document.getElementById("menuLoginRow"),
+  menuLoginBtn: document.getElementById("menuLoginBtn"),
+  menuLogoutRow: document.getElementById("menuLogoutRow"),
+  menuLogoutBtn: document.getElementById("menuLogoutBtn"),
   openSettingsBtn: document.getElementById("openSettingsBtn"),
-  sidebarProviderLabel: document.getElementById("sidebarProviderLabel"),
   sidebarProviderDot: document.getElementById("sidebarProviderDot"),
 
+  // Topbar & Stages
   topbarTitle: document.getElementById("topbarTitle"),
   topbarScorePill: document.getElementById("topbarScorePill"),
+  topbarAuthBtn: document.getElementById("topbarAuthBtn"),
   themeQuickToggleBtn: document.getElementById("themeQuickToggleBtn"),
   themeIconSun: document.getElementById("themeIconSun"),
   themeIconMoon: document.getElementById("themeIconMoon"),
@@ -63,10 +77,13 @@ const el = {
   primaryComposerForm: document.getElementById("primaryComposerForm"),
   repoUrlInput: document.getElementById("repoUrlInput"),
   repoMaxFiles: document.getElementById("repoMaxFiles"),
+  uploadLimitHint: document.getElementById("uploadLimitHint"),
   composerModeContextText: document.getElementById("composerModeContextText"),
   reviewModePillBtn: document.getElementById("reviewModePillBtn"),
   reviewModeLabel: document.getElementById("reviewModeLabel"),
   composerErrorMsg: document.getElementById("composerErrorMsg"),
+  guestNoticeBar: document.getElementById("guestNoticeBar"),
+  guestNoticeLoginBtn: document.getElementById("guestNoticeLoginBtn"),
 
   drawerUpload: document.getElementById("drawerUpload"),
   drawerPaste: document.getElementById("drawerPaste"),
@@ -83,11 +100,29 @@ const el = {
 
   // Follow-up Composer
   followupDock: document.getElementById("followupDock"),
+  followupGuestBanner: document.getElementById("followupGuestBanner"),
+  followupLoginBtn: document.getElementById("followupLoginBtn"),
+  followupAuthControls: document.getElementById("followupAuthControls"),
   followupForm: document.getElementById("followupForm"),
   followupInput: document.getElementById("followupInput"),
   followupSendBtn: document.getElementById("followupSendBtn"),
 
-  // Settings / Modals
+  // Auth Modal
+  authTabLogin: document.getElementById("authTabLogin"),
+  authTabRegister: document.getElementById("authTabRegister"),
+  authErrorBanner: document.getElementById("authErrorBanner"),
+  loginForm: document.getElementById("loginForm"),
+  loginIdentifier: document.getElementById("loginIdentifier"),
+  loginPassword: document.getElementById("loginPassword"),
+  loginSubmitBtn: document.getElementById("loginSubmitBtn"),
+  registerForm: document.getElementById("registerForm"),
+  regUsername: document.getElementById("regUsername"),
+  regEmail: document.getElementById("regEmail"),
+  regPassword: document.getElementById("regPassword"),
+  registerSubmitBtn: document.getElementById("registerSubmitBtn"),
+  continueGuestBtn: document.getElementById("continueGuestBtn"),
+
+  // Settings / Rename / Delete Modals
   settingThemeSelect: document.getElementById("settingThemeSelect"),
   settingDefaultMode: document.getElementById("settingDefaultMode"),
   settingPrimaryLlm: document.getElementById("settingPrimaryLlm"),
@@ -96,6 +131,8 @@ const el = {
   settingsProviderList: document.getElementById("settingsProviderList"),
   settingsRuntimeInfo: document.getElementById("settingsRuntimeInfo"),
   settingsStatusBanner: document.getElementById("settingsStatusBanner"),
+  importEnvKeysBtn: document.getElementById("importEnvKeysBtn"),
+  envKeyFileInput: document.getElementById("envKeyFileInput"),
   saveSettingsBtn: document.getElementById("saveSettingsBtn"),
 
   renameInput: document.getElementById("renameInput"),
@@ -104,11 +141,22 @@ const el = {
   confirmDeleteBtn: document.getElementById("confirmDeleteBtn"),
 };
 
+const authModal = new window.bootstrap.Modal(document.getElementById("authModal"));
 const settingsModal = new window.bootstrap.Modal(document.getElementById("settingsModal"));
 const renameModal = new window.bootstrap.Modal(document.getElementById("renameModal"));
 const deleteModal = new window.bootstrap.Modal(document.getElementById("deleteModal"));
 
-/* ---------------- Theme & Sidebar ---------------- */
+/* ---------------- Helpers ---------------- */
+
+function getUserInitials(name) {
+  const parts = String(name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!parts.length) return "G";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
 
 function applyTheme(theme) {
   const normalized = theme === "light" ? "light" : "dark";
@@ -120,7 +168,7 @@ function applyTheme(theme) {
   if (el.settingThemeSelect) el.settingThemeSelect.value = normalized;
   if (state.activeDetail) {
     const mount = document.getElementById("activeReportMount");
-    if (mount) mountInChatReport(mount, state.activeDetail);
+    if (mount) mountInChatReport(mount, state.activeDetail, { isGuest: state.isGuest });
   }
 }
 
@@ -140,13 +188,88 @@ function scrollToBottom() {
   el.scrollCanvas.scrollTo({ top: el.scrollCanvas.scrollHeight, behavior: "smooth" });
 }
 
+/* ---------------- Auth & Guest Gating ---------------- */
+
+function switchAuthTab(tab) {
+  const isLogin = tab !== "register";
+  el.authTabLogin.classList.toggle("active", isLogin);
+  el.authTabRegister.classList.toggle("active", !isLogin);
+  el.loginForm.classList.toggle("d-none", !isLogin);
+  el.registerForm.classList.toggle("d-none", isLogin);
+  el.authErrorBanner.classList.add("d-none");
+}
+
+function openAuthModal(tab = "login") {
+  switchAuthTab(tab);
+  authModal.show();
+}
+
+function syncAuthUI() {
+  const isAuth = Boolean(state.user);
+  state.isGuest = !isAuth;
+  setApiGuestMode(state.isGuest);
+
+  // Bottom sidebar profile
+  if (isAuth) {
+    const name = state.user.username || state.user.email;
+    el.sidebarUserAvatar.textContent = getUserInitials(name);
+    el.sidebarUserName.textContent = name;
+    el.sidebarUserSub.textContent = state.user.email;
+    el.menuProfileEmail.textContent = state.user.email;
+    el.menuLoginRow.classList.add("d-none");
+    el.menuLogoutRow.classList.remove("d-none");
+    el.topbarAuthBtn.classList.add("d-none");
+  } else {
+    el.sidebarUserAvatar.textContent = "G";
+    el.sidebarUserName.textContent = "Guest";
+    el.sidebarUserSub.textContent = "Quick mode • Not saved";
+    el.menuProfileEmail.textContent = "Guest session (not stored)";
+    el.menuLoginRow.classList.remove("d-none");
+    el.menuLogoutRow.classList.add("d-none");
+    el.topbarAuthBtn.classList.remove("d-none");
+  }
+
+  // Enforce Guest limitations vs full authenticated mode
+  el.guestNoticeBar.classList.toggle("d-none", isAuth);
+  el.uploadLimitHint.textContent = isAuth
+    ? "Up to 20 Python files • Safe in-memory extraction, never executed"
+    : "Up to 10 Python files (Guest limit) • Safe in-memory extraction, never executed";
+
+  Array.from(el.repoMaxFiles.options).forEach((opt) => {
+    const val = Number(opt.value);
+    if (!isAuth && val > 10) {
+      opt.disabled = true;
+    } else {
+      opt.disabled = false;
+    }
+  });
+  if (!isAuth) {
+    el.repoMaxFiles.value = "10";
+    setReviewMode("quick");
+  } else {
+    setReviewMode(state.defaultMode);
+  }
+
+  el.followupGuestBanner.classList.toggle("d-none", isAuth);
+  el.followupAuthControls.classList.toggle("d-none", !isAuth);
+}
+
 /* ---------------- Mode & Pill Method Switching ---------------- */
 
 function setReviewMode(mode) {
-  state.selectedMode = mode === "quick" ? "quick" : "ai";
+  if (state.isGuest && mode === "ai") {
+    state.selectedMode = "quick";
+  } else {
+    state.selectedMode = mode === "quick" ? "quick" : "ai";
+  }
   const isAi = state.selectedMode === "ai";
   el.reviewModePillBtn.classList.toggle("active", isAi);
-  el.reviewModeLabel.textContent = isAi ? "5-Agent AI" : "Quick Static";
+  el.reviewModePillBtn.classList.toggle("locked", state.isGuest);
+  el.reviewModeLabel.textContent = state.isGuest
+    ? "Quick Only (Guest)"
+    : isAi
+      ? "5-Agent AI"
+      : "Quick Static";
 }
 
 function setInputMethod(method) {
@@ -247,6 +370,11 @@ function addFilesToQueue(fileList) {
 /* ---------------- Sidebar History ---------------- */
 
 async function refreshHistory() {
+  if (state.isGuest) {
+    state.historyItems = [];
+    renderHistorySidebar();
+    return;
+  }
   try {
     const data = await api.fetchHistory(el.historySearchInput.value || "");
     state.historyItems = data.items || [];
@@ -257,6 +385,16 @@ async function refreshHistory() {
 }
 
 function renderHistorySidebar() {
+  if (state.isGuest) {
+    el.historyGroups.innerHTML = `
+      <div class="px-3 py-3 small d-flex flex-column gap-2" style="color: var(--dm-text-subtle);">
+        <div>Guest mode reviews are temporary and not stored.</div>
+        <button type="button" id="sidebarGuestLoginBtn" class="dm-btn-secondary py-1 px-2 text-start">Log in to save history</button>
+      </div>`;
+    document.getElementById("sidebarGuestLoginBtn")?.addEventListener("click", () => openAuthModal("login"));
+    return;
+  }
+
   if (!state.historyItems.length) {
     el.historyGroups.innerHTML = `<div class="px-3 py-2 small" style="color: var(--dm-text-subtle);">No previous reviews yet.</div>`;
     return;
@@ -378,8 +516,50 @@ function renderFollowupHistory(messages) {
     .join("");
 }
 
+function renderCompletedDetail(detail, { updateUrl = true } = {}) {
+  destroyReportCharts();
+  state.activeAnalysisId = detail.analysis_id;
+  state.activeDetail = detail;
+
+  const title = detail.title || detail.filename;
+  el.topbarTitle.textContent = title;
+  el.topbarScorePill.textContent = `${detail.overall_score}/100`;
+  el.topbarScorePill.classList.remove("d-none");
+
+  const modeBadge = `${(detail.submission_type || "code").toUpperCase()} • ${detail.used_ai ? "5-Agent AI" : "Quick Static"}`;
+  const intro = detail.used_ai
+    ? "I've completed the multi-agent review across structure, bugs, security, optimization, and supervisor verification:"
+    : state.isGuest
+      ? "I've completed the Guest quick static + ML check (not saved to history):"
+      : "I've completed the quick static + ML check across your code:";
+
+  el.welcomeScreen.classList.add("d-none");
+  el.conversationThread.classList.remove("d-none");
+  el.conversationThread.innerHTML = `
+    ${buildUserBubbleHtml(title, modeBadge, detail.input_preview || "")}
+    <div class="dm-assistant-row">
+      ${assistantAvatarHtml()}
+      <div class="dm-assistant-body">
+        <p class="mb-2">${escapeHtml(intro)}</p>
+        <div id="activeReportMount"></div>
+      </div>
+    </div>
+    <div id="followupThreadHost" class="d-flex flex-column gap-4">
+      ${renderFollowupHistory(detail.messages)}
+    </div>
+  `;
+
+  mountInChatReport(document.getElementById("activeReportMount"), detail, { isGuest: state.isGuest });
+  el.followupDock.classList.remove("d-none");
+  renderHistorySidebar();
+  if (updateUrl && !state.isGuest) {
+    window.history.replaceState({}, "", `/?analysis=${encodeURIComponent(detail.analysis_id)}`);
+  }
+  scrollToBottom();
+}
+
 async function loadConversation(analysisId) {
-  if (!analysisId) return;
+  if (!analysisId || state.isGuest) return;
   if (state.stopJobWatcher) {
     state.stopJobWatcher();
     state.stopJobWatcher = null;
@@ -392,38 +572,7 @@ async function loadConversation(analysisId) {
 
   try {
     const detail = await api.fetchAnalysis(analysisId);
-    state.activeAnalysisId = detail.analysis_id;
-    state.activeDetail = detail;
-
-    const title = detail.title || detail.filename;
-    el.topbarTitle.textContent = title;
-    el.topbarScorePill.textContent = `${detail.overall_score}/100`;
-    el.topbarScorePill.classList.remove("d-none");
-
-    const modeBadge = `${(detail.submission_type || "code").toUpperCase()} • ${detail.used_ai ? "5-Agent AI" : "Quick Static"}`;
-    const intro = detail.used_ai
-      ? "I've completed the multi-agent review across structure, bugs, security, optimization, and supervisor verification:"
-      : "I've completed the quick static + ML check across your code:";
-
-    el.conversationThread.innerHTML = `
-      ${buildUserBubbleHtml(title, modeBadge, detail.input_preview || "")}
-      <div class="dm-assistant-row">
-        ${assistantAvatarHtml()}
-        <div class="dm-assistant-body">
-          <p class="mb-2">${escapeHtml(intro)}</p>
-          <div id="activeReportMount"></div>
-        </div>
-      </div>
-      <div id="followupThreadHost" class="d-flex flex-column gap-4">
-        ${renderFollowupHistory(detail.messages)}
-      </div>
-    `;
-
-    mountInChatReport(document.getElementById("activeReportMount"), detail);
-    el.followupDock.classList.remove("d-none");
-    renderHistorySidebar();
-    window.history.replaceState({}, "", `/?analysis=${encodeURIComponent(analysisId)}`);
-    scrollToBottom();
+    renderCompletedDetail(detail, { updateUrl: true });
   } catch (err) {
     el.conversationThread.innerHTML = `
       <div class="dm-card border-danger">
@@ -512,9 +661,13 @@ async function launchTrackedJob({ label, badgeLabel, previewText, launcher }) {
         stepsHost.innerHTML = renderLiveSteps(snap.steps);
       }
 
-      if (snap.status === "completed" && snap.analysis_id) {
-        await refreshHistory();
-        await loadConversation(snap.analysis_id);
+      if (snap.status === "completed") {
+        if (snap.persisted === false && snap.result) {
+          renderCompletedDetail(snap.result, { updateUrl: false });
+        } else if (snap.analysis_id) {
+          await refreshHistory();
+          await loadConversation(snap.analysis_id);
+        }
       } else if (snap.status === "failed") {
         el.topbarScorePill.textContent = "Failed";
         document.getElementById("liveIntroText").textContent = "The analysis failed to complete.";
@@ -544,6 +697,8 @@ el.primaryComposerForm.addEventListener("submit", (e) => {
   e.preventDefault();
   el.composerErrorMsg.classList.add("d-none");
 
+  const effectiveMode = state.isGuest ? "quick" : state.selectedMode;
+
   if (state.inputMethod === "repository") {
     const url = (el.repoUrlInput.value || "").trim();
     if (!/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+/i.test(url)) {
@@ -551,12 +706,12 @@ el.primaryComposerForm.addEventListener("submit", (e) => {
       el.composerErrorMsg.classList.remove("d-none");
       return;
     }
-    const maxFiles = el.repoMaxFiles.value;
+    const maxFiles = state.isGuest ? 10 : Number(el.repoMaxFiles.value) || 15;
     launchTrackedJob({
       label: url.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, ""),
-      badgeLabel: `REPOSITORY • ${state.selectedMode.toUpperCase()}`,
+      badgeLabel: `REPOSITORY • ${effectiveMode.toUpperCase()}`,
       previewText: `Repository URL: ${url}\nMax inspected files: ${maxFiles}`,
-      launcher: () => api.startRepositoryJob({ repositoryUrl: url, mode: state.selectedMode, maxFiles }),
+      launcher: () => api.startRepositoryJob({ repositoryUrl: url, mode: effectiveMode, maxFiles }),
     });
     return;
   }
@@ -572,14 +727,13 @@ el.primaryComposerForm.addEventListener("submit", (e) => {
     const isZip = files.some((f) => f.name.toLowerCase().endsWith(".zip"));
     launchTrackedJob({
       label,
-      badgeLabel: `${isZip ? "ZIP ARCHIVE" : "FILES"} • ${state.selectedMode.toUpperCase()}`,
+      badgeLabel: `${isZip ? "ZIP ARCHIVE" : "FILES"} • ${effectiveMode.toUpperCase()}`,
       previewText: files.map((f) => `- ${f.name} (${formatBytes(f.size)})`).join("\n"),
-      launcher: () => api.startFilesJob({ files, mode: state.selectedMode }),
+      launcher: () => api.startFilesJob({ files, mode: effectiveMode }),
     });
     return;
   }
 
-  // Paste code mode
   const code = el.codeTextarea.value || "";
   const filename = (el.pasteFilenameInput.value || "").trim() || "review_snippet.py";
   if (!code.trim()) {
@@ -589,15 +743,19 @@ el.primaryComposerForm.addEventListener("submit", (e) => {
   }
   launchTrackedJob({
     label: filename,
-    badgeLabel: `CODE • ${state.selectedMode.toUpperCase()}`,
+    badgeLabel: `CODE • ${effectiveMode.toUpperCase()}`,
     previewText: code.split("\n").slice(0, 14).join("\n").slice(0, 700),
-    launcher: () => api.startCodeJob({ code, filename, mode: state.selectedMode }),
+    launcher: () => api.startCodeJob({ code, filename, mode: effectiveMode }),
   });
 });
 
 /* ---------------- Follow-Up Q&A ---------------- */
 
 async function submitFollowUp(questionText) {
+  if (state.isGuest) {
+    openAuthModal("login");
+    return;
+  }
   const question = (questionText || "").trim();
   const host = document.getElementById("followupThreadHost");
   if (!question || !state.activeAnalysisId || !host) return;
@@ -668,7 +826,13 @@ document.querySelectorAll("[data-prompt]").forEach((chip) => {
   chip.addEventListener("click", () => submitFollowUp(chip.getAttribute("data-prompt")));
 });
 
-/* ---------------- Settings, Rename, Delete ---------------- */
+/* ---------------- Settings & Custom API Key Upload ---------------- */
+
+function renderProviderSourceBadge(p) {
+  if (p.source === "custom") return '<span class="dm-tag tool">Custom Key Active</span>';
+  if (p.configured) return '<span class="dm-tag tool">Server Default Ready</span>';
+  return '<span class="dm-tag">Not Configured</span>';
+}
 
 async function loadSettingsView() {
   el.settingsStatusBanner.classList.add("d-none");
@@ -682,23 +846,55 @@ async function loadSettingsView() {
 
     const anyOk = (cfg.providers || []).some((p) => p.configured);
     el.sidebarProviderDot.classList.toggle("warn", !anyOk);
-    const activeP = (cfg.providers || []).find((p) => p.provider === cfg.default_primary_llm);
-    el.sidebarProviderLabel.textContent = activeP?.configured
-      ? `${cfg.default_primary_llm.toUpperCase()} ready`
-      : "No LLM key";
 
     el.settingsProviderList.innerHTML = (cfg.providers || [])
       .map(
         (p) => `
-        <div class="d-flex align-items-center justify-content-between p-2 rounded" style="background: var(--dm-bg); border: 1px solid var(--dm-border);">
-          <div>
-            <strong class="text-uppercase">${escapeHtml(p.provider)}</strong>
-            <span class="ms-2" style="color: var(--dm-text-muted);">Primary: <code>${escapeHtml(p.primary_model)}</code> • Fast: <code>${escapeHtml(p.fast_model)}</code></span>
+        <div class="dm-key-row">
+          <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+            <div>
+              <strong class="text-uppercase">${escapeHtml(p.provider)}</strong>
+              <span class="ms-2" style="color: var(--dm-text-muted);">Primary: <code>${escapeHtml(p.primary_model)}</code> • Fast: <code>${escapeHtml(p.fast_model)}</code></span>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+              ${renderProviderSourceBadge(p)}
+              ${
+                p.source === "custom"
+                  ? `<button type="button" class="dm-mini-text-btn text-danger" data-clear-key="${escapeHtml(p.provider)}">Remove Key</button>`
+                  : ""
+              }
+            </div>
           </div>
-          <span class="dm-tag ${p.configured ? "tool" : ""}">${p.configured ? "Configured (.env)" : "Not Configured"}</span>
+          <input
+            id="keyInput_${escapeHtml(p.provider)}"
+            class="form-control form-control-sm"
+            type="password"
+            autocomplete="off"
+            placeholder="${
+              p.source === "custom"
+                ? `Custom ${p.provider.toUpperCase()} key saved (enter new key to replace)`
+                : `Paste your own ${p.provider.toUpperCase()} API key (optional)`
+            }"
+          />
         </div>`
       )
       .join("");
+
+    el.settingsProviderList.querySelectorAll("[data-clear-key]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const provider = btn.getAttribute("data-clear-key");
+        try {
+          await api.updateSettings({ api_keys: { [provider]: "" } });
+          await loadSettingsView();
+          el.settingsStatusBanner.textContent = `Removed custom ${provider.toUpperCase()} key.`;
+          el.settingsStatusBanner.className = "small text-success";
+        } catch (err) {
+          el.settingsStatusBanner.textContent = `Failed to remove key: ${err.message}`;
+          el.settingsStatusBanner.className = "small text-danger";
+        }
+      });
+    });
+
     el.settingsRuntimeInfo.textContent = `Database: ${cfg.database_backend} • Redis: ${cfg.redis_backend || "in-memory"} • MLflow: ${cfg.mlflow_model_name} (${cfg.mlflow_model_version}) • Env: ${cfg.environment}`;
   } catch (err) {
     el.settingsStatusBanner.textContent = `Failed to load settings: ${err.message}`;
@@ -706,25 +902,164 @@ async function loadSettingsView() {
   }
 }
 
+el.importEnvKeysBtn.addEventListener("click", () => el.envKeyFileInput.click());
+
+el.envKeyFileInput.addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const raw = await file.text();
+    const lines = raw.split(/\r?\n/);
+    let matched = 0;
+    const keyMap = {
+      GOOGLE_API_KEY: "keyInput_gemini",
+      GEMINI_API_KEY: "keyInput_gemini",
+      OPENAI_API_KEY: "keyInput_openai",
+      GROQ_API_KEY: "keyInput_groq",
+    };
+    for (const line of lines) {
+      const cleaned = line.trim();
+      if (!cleaned || cleaned.startsWith("#")) continue;
+      const eqIdx = cleaned.indexOf("=");
+      if (eqIdx > 0) {
+        const k = cleaned.slice(0, eqIdx).trim().toUpperCase();
+        const v = cleaned.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, "");
+        const targetId = keyMap[k];
+        if (targetId && v) {
+          const inputEl = document.getElementById(targetId);
+          if (inputEl) {
+            inputEl.value = v;
+            matched += 1;
+          }
+        }
+      }
+    }
+    el.settingsStatusBanner.textContent = matched
+      ? `Loaded ${matched} API key(s) from ${file.name}. Click "Save Preferences & Keys" to apply.`
+      : `No GOOGLE_API_KEY, OPENAI_API_KEY, or GROQ_API_KEY entries found in ${file.name}.`;
+    el.settingsStatusBanner.className = matched ? "small text-success" : "small text-warning";
+  } catch (err) {
+    el.settingsStatusBanner.textContent = `Could not read file: ${err.message}`;
+    el.settingsStatusBanner.className = "small text-danger";
+  }
+});
+
 el.saveSettingsBtn.addEventListener("click", async () => {
   applyTheme(el.settingThemeSelect.value);
   state.defaultMode = el.settingDefaultMode.value === "quick" ? "quick" : "ai";
   localStorage.setItem("dm_default_mode", state.defaultMode);
-  setReviewMode(state.defaultMode);
+  if (!state.isGuest) setReviewMode(state.defaultMode);
+
+  const apiKeysPayload = {};
+  ["gemini", "openai", "groq"].forEach((provider) => {
+    const inp = document.getElementById(`keyInput_${provider}`);
+    if (inp && inp.value.trim()) {
+      apiKeysPayload[provider] = inp.value.trim();
+    }
+  });
+
+  const payload = {
+    default_primary_llm: el.settingPrimaryLlm.value,
+    redact_source_in_traces: el.settingRedactSource.checked,
+    langsmith_tracing: el.settingLangsmithTracing.checked,
+  };
+  if (Object.keys(apiKeysPayload).length) {
+    payload.api_keys = apiKeysPayload;
+  }
+
   try {
-    await api.updateSettings({
-      default_primary_llm: el.settingPrimaryLlm.value,
-      redact_source_in_traces: el.settingRedactSource.checked,
-      langsmith_tracing: el.settingLangsmithTracing.checked,
-    });
+    await api.updateSettings(payload);
     await loadSettingsView();
-    el.settingsStatusBanner.textContent = "Preferences saved.";
+    el.settingsStatusBanner.textContent = "Preferences and keys saved securely.";
     el.settingsStatusBanner.className = "small text-success";
   } catch (err) {
     el.settingsStatusBanner.textContent = `Save failed: ${err.message}`;
     el.settingsStatusBanner.className = "small text-danger";
   }
 });
+
+/* ---------------- Auth Modal Handlers ---------------- */
+
+el.authTabLogin.addEventListener("click", () => switchAuthTab("login"));
+el.authTabRegister.addEventListener("click", () => switchAuthTab("register"));
+
+async function handleAuthSuccess(authResp) {
+  state.user = authResp.user;
+  sessionStorage.removeItem("dm_guest_chosen");
+  syncAuthUI();
+  authModal.hide();
+  resetToWelcome();
+  await Promise.all([refreshHistory(), loadSettingsView()]);
+}
+
+el.loginForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  el.authErrorBanner.classList.add("d-none");
+  el.loginSubmitBtn.disabled = true;
+  try {
+    const resp = await api.login({
+      identifier: el.loginIdentifier.value,
+      password: el.loginPassword.value,
+    });
+    el.loginPassword.value = "";
+    await handleAuthSuccess(resp);
+  } catch (err) {
+    el.authErrorBanner.textContent = err.message || "Login failed.";
+    el.authErrorBanner.classList.remove("d-none");
+  } finally {
+    el.loginSubmitBtn.disabled = false;
+  }
+});
+
+el.registerForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  el.authErrorBanner.classList.add("d-none");
+  el.registerSubmitBtn.disabled = true;
+  try {
+    const resp = await api.register({
+      username: el.regUsername.value,
+      email: el.regEmail.value,
+      password: el.regPassword.value,
+    });
+    el.regPassword.value = "";
+    await handleAuthSuccess(resp);
+  } catch (err) {
+    el.authErrorBanner.textContent = err.message || "Sign up failed.";
+    el.authErrorBanner.classList.remove("d-none");
+  } finally {
+    el.registerSubmitBtn.disabled = false;
+  }
+});
+
+el.continueGuestBtn.addEventListener("click", async () => {
+  sessionStorage.setItem("dm_guest_chosen", "1");
+  try {
+    await api.enterGuestMode();
+  } catch {
+    // Client guest state still applies even if request fails
+  }
+  state.user = null;
+  syncAuthUI();
+  authModal.hide();
+  await Promise.all([refreshHistory(), loadSettingsView()]);
+});
+
+async function handleLogout() {
+  try {
+    await api.logout();
+  } catch {
+    // Ignore logout network issue
+  }
+  state.user = null;
+  sessionStorage.removeItem("dm_guest_chosen");
+  syncAuthUI();
+  resetToWelcome();
+  await Promise.all([refreshHistory(), loadSettingsView()]);
+  openAuthModal("login");
+}
+
+/* ---------------- Rename, Delete & Navigation Wiring ---------------- */
 
 el.confirmRenameBtn.addEventListener("click", async () => {
   const newTitle = (el.renameInput.value || "").trim();
@@ -753,8 +1088,6 @@ el.confirmDeleteBtn.addEventListener("click", async () => {
     alert(`Delete failed: ${err.message}`);
   }
 });
-
-/* ---------------- Event Wiring & Bootstrap ---------------- */
 
 document.addEventListener("click", async (e) => {
   const btn = e.target.closest(".dm-copy-btn");
@@ -794,8 +1127,23 @@ el.openSettingsBtn.addEventListener("click", () => {
   loadSettingsView();
   settingsModal.show();
 });
+el.menuOpenSettingsBtn.addEventListener("click", () => {
+  loadSettingsView();
+  settingsModal.show();
+});
+el.menuLoginBtn.addEventListener("click", () => openAuthModal("login"));
+el.topbarAuthBtn.addEventListener("click", () => openAuthModal("login"));
+el.guestNoticeLoginBtn.addEventListener("click", () => openAuthModal("login"));
+el.followupLoginBtn.addEventListener("click", () => openAuthModal("login"));
+el.menuLogoutBtn.addEventListener("click", handleLogout);
 
 el.reviewModePillBtn.addEventListener("click", () => {
+  if (state.isGuest) {
+    el.composerErrorMsg.textContent = "Sign in to unlock the 5-Agent AI workflow. Guests run Quick Static + ML reviews.";
+    el.composerErrorMsg.classList.remove("d-none");
+    openAuthModal("login");
+    return;
+  }
   setReviewMode(state.selectedMode === "ai" ? "quick" : "ai");
 });
 
@@ -826,7 +1174,6 @@ el.fileDropzone.addEventListener("drop", (e) => {
 });
 el.filePickerInput.addEventListener("change", (e) => addFilesToQueue(e.target.files));
 
-// Allow dropping files anywhere onto welcome screen
 el.welcomeScreen.addEventListener("dragover", (e) => e.preventDefault());
 el.welcomeScreen.addEventListener("drop", (e) => {
   if (e.target.closest("#fileDropzone")) return;
@@ -868,19 +1215,28 @@ async function bootstrap() {
   }
 
   applyTheme(state.theme);
-  setReviewMode(state.selectedMode);
   setInputMethod("repository");
   syncCodeEditor();
   if (window.innerWidth <= 900) toggleSidebar(false);
+
+  try {
+    const me = await api.fetchAuthMe();
+    state.user = me.authenticated ? me.user : null;
+  } catch {
+    state.user = null;
+  }
+  syncAuthUI();
 
   await Promise.all([refreshHistory(), loadSettingsView()]);
 
   const params = new URLSearchParams(window.location.search);
   const aid = params.get("analysis");
-  if (aid) {
+  if (aid && !state.isGuest) {
     await loadConversation(aid);
   } else if (params.get("open") === "settings") {
     settingsModal.show();
+  } else if (state.isGuest && sessionStorage.getItem("dm_guest_chosen") !== "1") {
+    openAuthModal("login");
   }
 }
 

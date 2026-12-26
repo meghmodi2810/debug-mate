@@ -23,6 +23,7 @@ class ProviderHealthInfo(BaseModel):
     configured: bool
     primary_model: str
     fast_model: str
+    source: Literal["custom", "server", "none"] = "none"
 
 
 class LLMInvocationMetadata(BaseModel):

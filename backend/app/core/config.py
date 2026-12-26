@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     # Security & limits
     jwt_secret_key: str = "change-me-in-production"
     jwt_algorithm: str = "HS256"
-    access_token_expire_minutes: int = 60
+    access_token_expire_minutes: int = 10080
     max_code_size_bytes: int = 524_288
     max_files_per_request: int = 20
 

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.redis_client import get_redis_store
+from app.database.models import User
 from app.database.session import get_db
 from app.ml.predict import predict_findings_safe
 from app.schemas.analysis import (
@@ -20,6 +21,12 @@ from app.schemas.analysis import (
     RepoAnalyzeRequest,
 )
 from app.services.analysis_service import analyze_python_files
+from app.services.auth_service import (
+    GUEST_MAX_FILES,
+    get_optional_current_user,
+    is_guest_browser_request,
+    resolve_scoped_settings,
+)
 from app.services.github_service import extract_python_files_from_zip_bytes
 from app.services.job_manager import (
     ScanJobResponse,
@@ -259,8 +266,21 @@ async def analyze_repository(
     dependencies=[Depends(enforce_analyze_rate_limit)],
     summary="Start an asynchronous CI/CD code scan job",
 )
-async def start_code_job(payload: CodeAnalyzeRequest, request: Request) -> JobStartResponse:
+async def start_code_job(
+    payload: CodeAnalyzeRequest,
+    request: Request,
+    current_user: Annotated[User | None, Depends(get_optional_current_user)],
+) -> JobStartResponse:
     """Launch a code review job in the background and return its job_id."""
+    is_guest = is_guest_browser_request(request, current_user)
+    if current_user is None and payload.mode == "ai":
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Sign in to run the 5-Agent AI workflow. Guests can run Quick Static + ML checks."
+            ),
+        )
+    effective_settings, _ = await resolve_scoped_settings(request, current_user, get_settings())
     job_id = start_scan_job(
         source_type="code",
         mode=payload.mode,
@@ -268,6 +288,9 @@ async def start_code_job(payload: CodeAnalyzeRequest, request: Request) -> JobSt
         title=payload.filename,
         submissions=[(payload.filename, payload.code)],
         app_state=request.app.state,
+        user_id=current_user.id if current_user else None,
+        persist_to_db=not is_guest,
+        settings_override=effective_settings,
     )
     return JobStartResponse(job_id=job_id)
 
@@ -282,19 +305,34 @@ async def start_code_job(payload: CodeAnalyzeRequest, request: Request) -> JobSt
 async def start_file_job(
     request: Request,
     files: Annotated[list[UploadFile], File(description="Python (.py) files or .zip archive.")],
+    current_user: Annotated[User | None, Depends(get_optional_current_user)],
     mode: Annotated[Literal["quick", "ai"], Form()] = "ai",
 ) -> JobStartResponse:
     """Validate uploaded .py/.zip files and launch an async scan job with live step tracking."""
+    is_guest = is_guest_browser_request(request, current_user)
+    if current_user is None and mode == "ai":
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Sign in to run the 5-Agent AI workflow. Guests can run Quick Static + ML checks."
+            ),
+        )
     settings = get_settings()
+    file_cap = (
+        min(settings.max_files_per_request, GUEST_MAX_FILES)
+        if current_user is None
+        else settings.max_files_per_request
+    )
     try:
         regular_subs, zip_entries, label, source_kind = await _split_and_expand_uploads(
             files,
-            max_files=settings.max_files_per_request,
+            max_files=file_cap,
             max_file_bytes=settings.max_code_size_bytes,
         )
     except InputValidationError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
+    effective_settings, _ = await resolve_scoped_settings(request, current_user, settings)
     job_id = start_scan_job(
         source_type=source_kind,
         mode=mode,
@@ -302,7 +340,11 @@ async def start_file_job(
         submissions=regular_subs,
         pre_validated_files=zip_entries,
         title=label,
+        max_files=file_cap,
         app_state=request.app.state,
+        user_id=current_user.id if current_user else None,
+        persist_to_db=not is_guest,
+        settings_override=effective_settings,
     )
     return JobStartResponse(job_id=job_id)
 
@@ -317,20 +359,39 @@ async def start_file_job(
 async def start_repository_job(
     payload: RepoAnalyzeRequest,
     request: Request,
+    current_user: Annotated[User | None, Depends(get_optional_current_user)],
 ) -> JobStartResponse:
     """Validate GitHub URL syntax early, then run the full repository scan asynchronously."""
+    is_guest = is_guest_browser_request(request, current_user)
+    if current_user is None and payload.mode == "ai":
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Sign in to run the 5-Agent AI workflow. Guests can run Quick Static + ML checks."
+            ),
+        )
     try:
         canonical = validate_repository_url(payload.repository_url, resolve_dns=False)
     except InputValidationError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
+    settings = get_settings()
+    repo_file_cap = (
+        min(payload.max_files, GUEST_MAX_FILES)
+        if current_user is None
+        else min(payload.max_files, settings.max_files_per_request)
+    )
+    effective_settings, _ = await resolve_scoped_settings(request, current_user, settings)
     job_id = start_scan_job(
         source_type="repository",
         mode=payload.mode,
         target_label=canonical,
         repository_url=canonical,
-        max_files=payload.max_files,
+        max_files=repo_file_cap,
         app_state=request.app.state,
+        user_id=current_user.id if current_user else None,
+        persist_to_db=not is_guest,
+        settings_override=effective_settings,
     )
     return JobStartResponse(job_id=job_id)
 

@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routes.analyze import router as analyze_router
+from app.api.routes.auth import router as auth_router
 from app.api.routes.health import router as health_router
 from app.api.routes.history import router as history_router
 from app.api.routes.settings import router as settings_router
@@ -117,6 +118,7 @@ def create_app() -> FastAPI:
         )
 
     app.include_router(health_router, prefix="/api/v1")
+    app.include_router(auth_router, prefix="/api/v1")
     app.include_router(analyze_router, prefix="/api/v1")
     app.include_router(history_router, prefix="/api/v1")
     app.include_router(settings_router, prefix="/api/v1")

@@ -6,13 +6,13 @@
   <title>Debug Mate — AI Code Review Assistant</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2310a37f' stroke-width='2.2'%3E%3Cpath d='M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z'/%3E%3Cpath d='M9.5 12l2 2 3.5-4'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/vendor/bootstrap.min.css" />
-  <link rel="stylesheet" href="/css/styles.css?v=3" />
+  <link rel="stylesheet" href="/css/styles.css?v=4" />
 </head>
 <body>
   <div id="appShell" class="dm-shell">
     <div id="sidebarBackdrop" class="dm-backdrop" aria-hidden="true"></div>
 
-    <!-- Collapsible Left Sidebar (ChatGPT-Style) -->
+    <!-- Collapsible Left Sidebar -->
     <aside class="dm-sidebar" aria-label="Analysis conversation history">
       <div class="dm-sidebar-top">
         <div class="dm-brand" title="Debug Mate">
@@ -65,17 +65,48 @@
         <div class="px-3 py-2 small" style="color: var(--dm-text-subtle);">Loading history...</div>
       </nav>
 
+      <!-- Bottom User Profile Section -->
       <div class="dm-sidebar-footer">
-        <button id="openSettingsBtn" class="dm-footer-row" type="button">
-          <span class="d-inline-flex align-items-center gap-2 min-width-0">
-            <span class="dm-user-avatar">DM</span>
-            <span class="d-flex flex-column text-start lh-sm">
-              <span style="font-size: 13px; font-weight: 500;">Workspace Settings</span>
-              <span id="sidebarProviderLabel" style="font-size: 11px; color: var(--dm-text-muted);">Checking AI...</span>
-            </span>
-          </span>
-          <span id="sidebarProviderDot" class="dm-status-dot"></span>
-        </button>
+        <div class="dm-profile-wrap">
+          <div class="dropup flex-grow-1 min-width-0">
+            <button
+              id="profileDropupBtn"
+              class="dm-footer-row"
+              type="button"
+              data-bs-toggle="dropdown"
+              aria-expanded="false"
+            >
+              <span class="d-inline-flex align-items-center gap-2 min-width-0 overflow-hidden">
+                <span id="sidebarUserAvatar" class="dm-user-avatar">G</span>
+                <span class="d-flex flex-column text-start lh-sm overflow-hidden">
+                  <span id="sidebarUserName" class="text-truncate" style="font-size: 13px; font-weight: 500;">Guest</span>
+                  <span id="sidebarUserSub" class="text-truncate" style="font-size: 11px; color: var(--dm-text-muted);">Quick mode • Not saved</span>
+                </span>
+              </span>
+            </button>
+            <ul class="dropdown-menu dm-profile-menu">
+              <li class="px-2 py-1 small text-truncate" id="menuProfileEmail" style="color: var(--dm-text-muted);">Guest session</li>
+              <li><hr class="dropdown-divider" style="border-color: var(--dm-border);" /></li>
+              <li>
+                <button id="menuOpenSettingsBtn" class="dropdown-item" type="button">Settings &amp; API Keys</button>
+              </li>
+              <li id="menuLoginRow">
+                <button id="menuLoginBtn" class="dropdown-item" type="button">Log in or Sign up</button>
+              </li>
+              <li id="menuLogoutRow" class="d-none">
+                <button id="menuLogoutBtn" class="dropdown-item text-danger" type="button">Log out</button>
+              </li>
+            </ul>
+          </div>
+
+          <button id="openSettingsBtn" class="dm-icon-btn position-relative" type="button" title="Settings &amp; API Keys" aria-label="Open settings">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+            <span id="sidebarProviderDot" class="dm-status-dot" style="position:absolute; top:5px; right:5px; width:6px; height:6px;"></span>
+          </button>
+        </div>
       </div>
     </aside>
 
@@ -93,7 +124,8 @@
           <span id="topbarScorePill" class="dm-pill-tag d-none"></span>
         </div>
 
-        <div class="d-flex align-items-center gap-1">
+        <div class="d-flex align-items-center gap-2">
+          <button id="topbarAuthBtn" class="dm-btn-secondary py-1 px-3 d-none" type="button">Log in</button>
           <button id="themeQuickToggleBtn" class="dm-icon-btn" type="button" title="Toggle Dark / Light theme" aria-label="Toggle theme">
             <svg id="themeIconSun" class="d-none" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="5"/>
@@ -114,7 +146,7 @@
       </header>
 
       <div id="scrollCanvas" class="dm-canvas">
-        <!-- Welcome Center Stage (Matches ChatGPT minimal landing screen) -->
+        <!-- Welcome Center Stage -->
         <section id="welcomeScreen" class="dm-welcome-stage">
           <div class="dm-welcome-inner">
             <h1 class="dm-welcome-title">What should we review today?</h1>
@@ -131,7 +163,7 @@
               </div>
               <div id="fileDropzone" class="dm-dropzone" tabindex="0" role="button" aria-label="Click or drag .py or .zip files here">
                 <div><strong>Click to browse</strong> or drop <code>.py</code> files / <code>.zip</code> project archive here</div>
-                <div class="small mt-1" style="color: var(--dm-text-muted);">Up to 20 Python files • Safe in-memory extraction, never executed</div>
+                <div id="uploadLimitHint" class="small mt-1" style="color: var(--dm-text-muted);">Up to 20 Python files • Safe in-memory extraction, never executed</div>
               </div>
               <div id="selectedFilesList" class="dm-file-list d-none"></div>
             </div>
@@ -174,7 +206,7 @@
               </div>
             </div>
 
-            <!-- Unified ChatGPT-Style Pill Composer -->
+            <!-- Unified Pill Composer -->
             <form id="primaryComposerForm" class="dm-pill-composer" novalidate>
               <div class="dropdown">
                 <button
@@ -258,8 +290,12 @@
             </form>
 
             <div id="composerErrorMsg" class="small text-danger text-center mt-2 d-none"></div>
+            <div id="guestNoticeBar" class="small text-center mt-2 d-none" style="color: var(--dm-text-muted);">
+              Guest mode: Quick Review only • Max 10 repo/ZIP files • Results are not saved.
+              <button type="button" id="guestNoticeLoginBtn" class="btn btn-link btn-sm p-0 ms-1" style="color: var(--dm-accent);">Log in</button>
+            </div>
 
-            <!-- 3 Clean Minimalist Action Links (Matches screenshot below-pill actions) -->
+            <!-- 3 Clean Minimalist Action Links -->
             <div class="dm-quick-actions" role="group" aria-label="Submission shortcuts">
               <button type="button" class="dm-action-link active" data-select-method="repository">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
@@ -293,33 +329,97 @@
       <!-- Docked Bottom Follow-Up Composer -->
       <div id="followupDock" class="dm-followup-dock d-none">
         <div class="dm-followup-inner">
-          <div class="dm-chips-row">
-            <button type="button" class="dm-chip-btn" data-prompt="Explain the critical and high severity issues found.">Explain critical issues</button>
-            <button type="button" class="dm-chip-btn" data-prompt="Which issues should I fix first and why?">What should I prioritize?</button>
-            <button type="button" class="dm-chip-btn" data-prompt="Show me concrete corrected code for the top bug or vulnerability.">How to fix the top issue</button>
-            <button type="button" class="dm-chip-btn" data-prompt="Explain the overall code-quality score and category breakdown.">Explain quality score</button>
+          <div id="followupGuestBanner" class="small text-center py-2 d-none" style="color: var(--dm-text-muted);">
+            Sign in to save review history, unlock 5-Agent AI, and ask follow-up questions.
+            <button type="button" id="followupLoginBtn" class="dm-btn-primary ms-2 py-1 px-3">Log in</button>
           </div>
-          <form id="followupForm" class="dm-followup-pill">
-            <textarea
-              id="followupInput"
-              class="dm-followup-input"
-              rows="1"
-              placeholder="Ask Debug Mate anything about this review..."
-              aria-label="Ask a follow-up question"
-            ></textarea>
-            <button id="followupSendBtn" class="dm-send-circle" type="submit" aria-label="Send question">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-                <line x1="12" y1="19" x2="12" y2="5"/>
-                <polyline points="5 12 12 5 19 12"/>
-              </svg>
-            </button>
-          </form>
+          <div id="followupAuthControls">
+            <div class="dm-chips-row">
+              <button type="button" class="dm-chip-btn" data-prompt="Explain the critical and high severity issues found.">Explain critical issues</button>
+              <button type="button" class="dm-chip-btn" data-prompt="Which issues should I fix first and why?">What should I prioritize?</button>
+              <button type="button" class="dm-chip-btn" data-prompt="Show me concrete corrected code for the top bug or vulnerability.">How to fix the top issue</button>
+              <button type="button" class="dm-chip-btn" data-prompt="Explain the overall code-quality score and category breakdown.">Explain quality score</button>
+            </div>
+            <form id="followupForm" class="dm-followup-pill">
+              <textarea
+                id="followupInput"
+                class="dm-followup-input"
+                rows="1"
+                placeholder="Ask Debug Mate anything about this review..."
+                aria-label="Ask a follow-up question"
+              ></textarea>
+              <button id="followupSendBtn" class="dm-send-circle" type="submit" aria-label="Send question">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                  <line x1="12" y1="19" x2="12" y2="5"/>
+                  <polyline points="5 12 12 5 19 12"/>
+                </svg>
+              </button>
+            </form>
+          </div>
         </div>
       </div>
     </main>
   </div>
 
-  <!-- Settings Modal -->
+  <!-- Login / Sign Up / Continue as Guest Modal -->
+  <div class="modal fade" id="authModal" tabindex="-1" aria-labelledby="authModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header border-bottom-0 pb-1">
+          <div>
+            <h5 class="modal-title fw-semibold" id="authModalLabel">Welcome to Debug Mate</h5>
+            <div class="small" style="color: var(--dm-text-muted);">Sign in to save history, scan 20 files, and run 5-Agent AI reviews.</div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body d-flex flex-column gap-3">
+          <div class="dm-auth-tabs" role="tablist">
+            <button id="authTabLogin" type="button" class="dm-auth-tab active">Log in</button>
+            <button id="authTabRegister" type="button" class="dm-auth-tab">Sign up</button>
+          </div>
+
+          <div id="authErrorBanner" class="small text-danger d-none"></div>
+
+          <form id="loginForm" class="d-flex flex-column gap-2">
+            <div>
+              <label class="form-label small fw-semibold mb-1" for="loginIdentifier">Email or Name</label>
+              <input id="loginIdentifier" class="form-control" type="text" required placeholder="you@example.com or Megh" autocomplete="username" />
+            </div>
+            <div>
+              <label class="form-label small fw-semibold mb-1" for="loginPassword">Password</label>
+              <input id="loginPassword" class="form-control" type="password" required placeholder="Enter password" autocomplete="current-password" />
+            </div>
+            <button id="loginSubmitBtn" type="submit" class="dm-btn-primary w-100 py-2 mt-1">Log in</button>
+          </form>
+
+          <form id="registerForm" class="d-flex flex-column gap-2 d-none">
+            <div>
+              <label class="form-label small fw-semibold mb-1" for="regUsername">Your Name</label>
+              <input id="regUsername" class="form-control" type="text" required minlength="2" maxlength="80" placeholder="Megh Modi" autocomplete="name" />
+            </div>
+            <div>
+              <label class="form-label small fw-semibold mb-1" for="regEmail">Email</label>
+              <input id="regEmail" class="form-control" type="email" required placeholder="you@example.com" autocomplete="email" />
+            </div>
+            <div>
+              <label class="form-label small fw-semibold mb-1" for="regPassword">Password</label>
+              <input id="regPassword" class="form-control" type="password" required minlength="6" placeholder="Minimum 6 characters" autocomplete="new-password" />
+            </div>
+            <button id="registerSubmitBtn" type="submit" class="dm-btn-primary w-100 py-2 mt-1">Create Account</button>
+          </form>
+
+          <div class="text-center border-top pt-3" style="border-color: var(--dm-border) !important;">
+            <button id="continueGuestBtn" type="button" class="dm-btn-secondary w-100 py-2">Continue without logging in</button>
+            <div class="small mt-2" style="color: var(--dm-text-subtle);">
+              Guest mode stays quick-review only, processes up to 10 repo files, and never saves history.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal (With Custom API Key Upload / Input) -->
   <div class="modal fade" id="settingsModal" tabindex="-1" aria-labelledby="settingsModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
       <div class="modal-content">
@@ -375,7 +475,16 @@
           </div>
 
           <div>
-            <div class="small fw-semibold mb-2">LLM Provider Status (API Keys Protected in .env)</div>
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+              <div>
+                <div class="small fw-semibold">LLM Providers &amp; Your API Keys</div>
+                <div class="small" style="color: var(--dm-text-muted);">Paste your own API key or import a key file — stored encrypted per session and never displayed back.</div>
+              </div>
+              <div>
+                <input id="envKeyFileInput" type="file" accept=".env,.txt,.key,text/plain" class="d-none" />
+                <button id="importEnvKeysBtn" type="button" class="dm-btn-secondary py-1 px-2">Import .env / key file</button>
+              </div>
+            </div>
             <div id="settingsProviderList" class="d-flex flex-column gap-2 small"></div>
             <div id="settingsRuntimeInfo" class="small mt-2" style="color: var(--dm-text-muted);"></div>
           </div>
@@ -383,7 +492,7 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="dm-btn-secondary" data-bs-dismiss="modal">Close</button>
-          <button id="saveSettingsBtn" type="button" class="dm-btn-primary">Save Preferences</button>
+          <button id="saveSettingsBtn" type="button" class="dm-btn-primary">Save Preferences &amp; Keys</button>
         </div>
       </div>
     </div>
@@ -429,6 +538,6 @@
 
   <script src="/vendor/bootstrap.bundle.min.js"></script>
   <script src="/vendor/chart.umd.min.js"></script>
-  <script type="module" src="/js/app.js?v=4"></script>
+  <script type="module" src="/js/app.js?v=5"></script>
 </body>
 </html>

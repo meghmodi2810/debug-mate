@@ -17,7 +17,7 @@ from app.agents.security_agent import SecurityAgent
 from app.agents.supervisor import ReviewSupervisorAgent
 from app.analysis.code_parser import parse_python_code
 from app.analysis.static_analysis import run_batch_static_analysis
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
 from app.core.redis_client import get_redis_store
 from app.database.session import get_session_factory
@@ -32,9 +32,11 @@ from app.schemas.analysis import (
     SeverityLevel,
 )
 from app.schemas.ml import FindingFeatureInput
+from app.schemas.persistence import AnalysisDetailResponse
 from app.services.analysis_service import SCORING_CRITERIA, compute_file_score
 from app.services.github_service import fetch_github_python_files
 from app.services.persistence_service import (
+    build_ephemeral_analysis_detail,
     build_feature_inputs_for_response,
     get_analysis_detail,
     save_ai_report_to_db,
@@ -75,6 +77,8 @@ class ScanJobResponse(BaseModel):
     error: str | None = None
     elapsed_ms: float = 0.0
     steps: list[PipelineStep] = Field(default_factory=list)
+    persisted: bool = True
+    result: AnalysisDetailResponse | None = None
 
 
 _JOBS_LOCK = threading.Lock()
@@ -134,6 +138,8 @@ def _build_snapshot_unlocked(job_id: str, job: dict[str, Any]) -> ScanJobRespons
         error=job["error"],
         elapsed_ms=elapsed,
         steps=[s.model_copy(deep=True) for s in job["steps"]],
+        persisted=bool(job.get("persisted", True)),
+        result=job.get("result"),
     )
 
 
@@ -239,12 +245,16 @@ async def execute_pipeline_for_submissions(
     mode: Literal["quick", "ai"] = "ai",
     max_files: int = 15,
     job_id: str | None = None,
+    user_id: str | None = None,
+    persist_to_db: bool = True,
+    settings_override: Settings | None = None,
+    ephemeral_holder: dict[str, AnalysisDetailResponse] | None = None,
 ) -> tuple[AnalysisResponse, FinalReviewReport | None]:
     """Execute the complete review pipeline across code, files, ZIPs, or a GitHub repo.
 
     Reports live step progress into ``job_id`` when launched as an async CI/CD job.
     """
-    settings = get_settings()
+    settings = settings_override or get_settings()
     overall_start = time.perf_counter()
     analysis_id = str(uuid.uuid4())
     created_at = datetime.now(UTC)
@@ -362,10 +372,12 @@ async def execute_pipeline_for_submissions(
 
     # --- Content-Addressed Deduplication Cache (SHA-256) ---
     store = get_redis_store()
+    history_cache_key = f"dm:cache:history:{user_id or 'anon'}"
     dedup_key: str | None = None
-    if inferred_type == "code" and len(prepared_files) == 1:
+    if persist_to_db and inferred_type == "code" and len(prepared_files) == 1:
+        scope = user_id or "anon"
         code_digest = hashlib.sha256(
-            f"{mode}:{prepared_files[0][0]}:{prepared_files[0][1]}".encode()
+            f"{scope}:{mode}:{prepared_files[0][0]}:{prepared_files[0][1]}".encode()
         ).hexdigest()
         dedup_key = f"dm:scan_dedup:{code_digest}"
         cached = await store.get_json(dedup_key)
@@ -484,33 +496,50 @@ async def execute_pipeline_for_submissions(
             ),
         )
 
-        t0 = time.perf_counter()
-        _step("persist", status="running", log="Saving scan report to database...")
-        with get_session_factory()() as db:
-            save_static_analysis_to_db(
-                db,
-                response,
-                ml_predictions_by_key=ml_by_id,
-                title=title,
-                submission_type=inferred_type,
-                input_preview=computed_preview,
+        if persist_to_db:
+            t0 = time.perf_counter()
+            _step("persist", status="running", log="Saving scan report to database...")
+            with get_session_factory()() as db:
+                save_static_analysis_to_db(
+                    db,
+                    response,
+                    ml_predictions_by_key=ml_by_id,
+                    title=title,
+                    submission_type=inferred_type,
+                    input_preview=computed_preview,
+                    user_id=user_id,
+                )
+            await store.delete_keys("dm:cache:history", history_cache_key)
+            if dedup_key is not None:
+                await store.set_json(
+                    dedup_key,
+                    {
+                        "analysis_id": response.analysis_id,
+                        "analysis_response": response.model_dump(mode="json"),
+                    },
+                    ttl_seconds=settings.redis_scan_cache_ttl_seconds,
+                )
+            _step(
+                "persist",
+                status="completed",
+                duration_ms=(time.perf_counter() - t0) * 1000.0,
+                log=f"Saved report {analysis_id[:8]} to database.",
             )
-        await store.delete_keys("dm:cache:history")
-        if dedup_key is not None:
-            await store.set_json(
-                dedup_key,
-                {
-                    "analysis_id": response.analysis_id,
-                    "analysis_response": response.model_dump(mode="json"),
-                },
-                ttl_seconds=settings.redis_scan_cache_ttl_seconds,
+        else:
+            if ephemeral_holder is not None:
+                ephemeral_holder["detail"] = build_ephemeral_analysis_detail(
+                    response,
+                    ml_predictions_by_key=ml_by_id,
+                    title=title,
+                    submission_type=inferred_type,
+                    input_preview=computed_preview,
+                )
+            _step(
+                "persist",
+                status="skipped",
+                duration_ms=0.0,
+                log="Guest mode — results displayed for this session only (not saved).",
             )
-        _step(
-            "persist",
-            status="completed",
-            duration_ms=(time.perf_counter() - t0) * 1000.0,
-            log=f"Saved report {analysis_id[:8]} to database.",
-        )
         return response, None
 
     # --- FULL AI MODE: Run 5-agent workflow on top priority files + all static findings ---
@@ -709,23 +738,32 @@ async def execute_pipeline_for_submissions(
         )
 
     total_duration_ms = round((time.perf_counter() - overall_start) * 1000.0, 2)
-    with get_session_factory()() as db:
-        save_ai_report_to_db(
-            db,
-            report,
-            duration_ms=total_duration_ms,
-            created_at=created_at,
-            title=title,
-            submission_type=inferred_type,
-            input_preview=computed_preview,
-        )
+    if persist_to_db:
+        with get_session_factory()() as db:
+            save_ai_report_to_db(
+                db,
+                report,
+                duration_ms=total_duration_ms,
+                created_at=created_at,
+                title=title,
+                submission_type=inferred_type,
+                input_preview=computed_preview,
+                user_id=user_id,
+            )
 
-    _step(
-        "persist",
-        status="completed",
-        duration_ms=(time.perf_counter() - t0) * 1000.0,
-        log=f"Report saved ({analysis_id[:8]}). Ready for PDF export.",
-    )
+        _step(
+            "persist",
+            status="completed",
+            duration_ms=(time.perf_counter() - t0) * 1000.0,
+            log=f"Report saved ({analysis_id[:8]}). Ready for PDF export.",
+        )
+    else:
+        _step(
+            "persist",
+            status="skipped",
+            duration_ms=0.0,
+            log="Guest mode — not persisted to database.",
+        )
 
     api_resp = AnalysisResponse(
         analysis_id=analysis_id,
@@ -740,16 +778,17 @@ async def execute_pipeline_for_submissions(
         scoring_criteria=SCORING_CRITERIA,
         duration_ms=total_duration_ms,
     )
-    await store.delete_keys("dm:cache:history")
-    if dedup_key is not None:
-        await store.set_json(
-            dedup_key,
-            {
-                "analysis_id": api_resp.analysis_id,
-                "analysis_response": api_resp.model_dump(mode="json"),
-            },
-            ttl_seconds=settings.redis_scan_cache_ttl_seconds,
-        )
+    if persist_to_db:
+        await store.delete_keys("dm:cache:history", history_cache_key)
+        if dedup_key is not None:
+            await store.set_json(
+                dedup_key,
+                {
+                    "analysis_id": api_resp.analysis_id,
+                    "analysis_response": api_resp.model_dump(mode="json"),
+                },
+                ttl_seconds=settings.redis_scan_cache_ttl_seconds,
+            )
     return api_resp, report
 
 
@@ -765,6 +804,9 @@ def start_scan_job(
     repository_url: str | None = None,
     max_files: int = 15,
     app_state: Any | None = None,
+    user_id: str | None = None,
+    persist_to_db: bool = True,
+    settings_override: Settings | None = None,
 ) -> str:
     """Create a CI/CD scan job and launch it in the background."""
     job_id = str(uuid.uuid4())
@@ -778,11 +820,14 @@ def start_scan_job(
             "error": None,
             "started_at": time.perf_counter(),
             "steps": _default_steps(),
+            "persisted": persist_to_db,
+            "result": None,
         }
 
     _schedule_job_sync(job_id)
 
     async def _runner() -> None:
+        ephemeral_holder: dict[str, AnalysisDetailResponse] = {}
         try:
             await _sync_job_to_redis(job_id)
             resp, _ = await execute_pipeline_for_submissions(
@@ -795,10 +840,16 @@ def start_scan_job(
                 mode=mode,
                 max_files=max_files,
                 job_id=job_id,
+                user_id=user_id,
+                persist_to_db=persist_to_db,
+                settings_override=settings_override,
+                ephemeral_holder=ephemeral_holder,
             )
             with _JOBS_LOCK:
                 _JOBS[job_id]["status"] = "completed"
                 _JOBS[job_id]["analysis_id"] = resp.analysis_id
+                if not persist_to_db and "detail" in ephemeral_holder:
+                    _JOBS[job_id]["result"] = ephemeral_holder["detail"]
             await _sync_job_to_redis(job_id)
             if app_state is not None and hasattr(app_state, "total_analyses"):
                 app_state.total_analyses += 1

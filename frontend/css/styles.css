@@ -1106,6 +1106,73 @@ body {
 
 .dm-backdrop { display: none; }
 
+/* Profile Dropup, Auth Modal & Custom API Key Rows */
+.dm-profile-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dm-profile-menu {
+  min-width: 230px;
+  background-color: var(--dm-surface);
+  border: 1px solid var(--dm-border-strong);
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: var(--dm-shadow);
+}
+
+.dm-profile-menu .dropdown-item {
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--dm-text);
+  padding: 8px 10px;
+}
+
+.dm-profile-menu .dropdown-item:hover {
+  background-color: var(--dm-hover);
+}
+
+.dm-auth-tabs {
+  display: flex;
+  gap: 6px;
+  background: var(--dm-bg);
+  border: 1px solid var(--dm-border);
+  border-radius: 10px;
+  padding: 4px;
+}
+
+.dm-auth-tab {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--dm-text-muted);
+  border-radius: 7px;
+  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.dm-auth-tab.active {
+  background: var(--dm-active);
+  color: var(--dm-text);
+}
+
+.dm-think-pill.locked {
+  opacity: 0.72;
+}
+
+.dm-key-row {
+  background: var(--dm-bg);
+  border: 1px solid var(--dm-border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 @media (max-width: 900px) {
   .dm-sidebar {
     position: fixed;

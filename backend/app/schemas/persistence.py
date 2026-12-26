@@ -127,11 +127,12 @@ class SettingsResponse(BaseModel):
 
 
 class SettingsUpdateRequest(BaseModel):
-    """Mutable runtime preferences updated from the Settings UI."""
+    """Mutable runtime preferences and optional user-supplied encrypted API keys."""
 
     default_primary_llm: Literal["gemini", "openai", "groq"] | None = None
     langsmith_tracing: bool | None = None
     redact_source_in_traces: bool | None = None
+    api_keys: dict[ProviderName, str] | None = None
 
 
 class AnalysisRenameRequest(BaseModel):
